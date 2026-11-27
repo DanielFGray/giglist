@@ -1,4 +1,4 @@
-import { Config, Context, Effect, Layer, Match, Option, Redacted, Schema } from "effect"
+import { Array as Arr, Config, Context, Effect, Layer, Match, Option, Redacted, Ref, Schema } from "effect"
 import { FileSystem } from "effect/FileSystem"
 import { Path } from "effect/Path"
 import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2"
@@ -25,31 +25,53 @@ export class SmtpSettings extends Schema.Class<SmtpSettings, { readonly brand: u
 }) {}
 
 /**
+ * The messages the capture provider took, oldest first. It stays empty unless
+ * the provider is `capture`. Declared before `Mailer`, whose layer provides it.
+ */
+export class MailCapture extends Context.Service<MailCapture>()("giglist/mailer/MailCapture", {
+  make: Effect.gen(function* () {
+    const sent = yield* Ref.make<ReadonlyArray<MailMessage>>([])
+    return {
+      record: (message: MailMessage) => Ref.update(sent, Arr.append(message)),
+      sent: Ref.get(sent),
+    } as const
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make)
+}
+
+/**
  * Delivers mail through the provider `MAIL_PROVIDER` names. Without it, a
- * production server uses SES and any other mode uses the development account;
- * a test run must name one, so it cannot reach a mail server by accident.
+ * production server uses SES, a test run keeps its mail in `MailCapture` so
+ * it reaches no mail server, and development uses the Ethereal account.
  */
 export class Mailer extends Context.Service<Mailer, {
   readonly send: (message: MailMessage) => Effect.Effect<void, MailDeliveryError>
 }>()("giglist/mailer", {
   make: Effect.gen(function* () {
     const mode = yield* nodeEnv
-    const configured = Config.Literals(["development", "ses", "cloudflare"], "MAIL_PROVIDER")
-    const provider = yield* (mode === "test" ? configured : configured.pipe(
-      Config.withDefault(mode === "production" ? "ses" : "development"),
-    ))
+    const provider = yield* Config.Literals(["development", "capture", "ses", "cloudflare"], "MAIL_PROVIDER").pipe(
+      Config.withDefault(mode === "production" ? "ses" : mode === "test" ? "capture" : "development"),
+    )
     return yield* Match.value(provider).pipe(
       Match.when("development", () => etherealMailer),
+      Match.when("capture", () => captureMailer),
       Match.when("ses", () => sesMailer),
       Match.when("cloudflare", () => cloudflareMailer),
       Match.exhaustive,
     )
   }),
 }) {
-  static readonly layer = Layer.effect(this, this.make)
+  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(MailCapture.layer))
 
   static readonly layerSmtp = (settings: SmtpSettings, from: string) => Layer.effect(this, smtpMailer(settings, from))
 }
+
+/** Sends nothing: each message is kept in `MailCapture`. */
+const captureMailer = Effect.gen(function* () {
+  const capture = yield* MailCapture
+  return { send: Effect.fn("Mailer.send")(capture.record) }
+})
 
 const EtherealAccount = Schema.Struct({ user: Schema.String, pass: Schema.RedactedFromValue(Schema.String) })
 

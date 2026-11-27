@@ -1,8 +1,12 @@
 import { defineConfig } from "@playwright/test"
-import { BASE_URL } from "./tests/baseUrl"
+import { BASE_URL, CLIENT_PORT } from "./tests/baseUrl"
 
-/** Where `src/server/main.ts` listens. The client proxies `/api` here. */
-const API_PORT = process.env.PORT ?? "3000"
+/**
+ * Where the suite's own API server listens; the client proxies `/api` here.
+ * It is not the development port, so the suite never runs against a dev
+ * server that sends real mail.
+ */
+const API_PORT = "3920"
 
 export default defineConfig({
   testDir: "./tests",
@@ -35,16 +39,18 @@ export default defineConfig({
         {
           command: "bun run dev:server",
           // The specs register more users per hour than a person would, and no
-          // spec depends on the outside map search.
-          env: { RATE_LIMIT: "off", PLACES_URL: "" },
+          // spec depends on the outside map search. Sign-up and invitations
+          // queue mail, which the capture provider keeps in memory.
+          env: { PORT: API_PORT, RATE_LIMIT: "off", PLACES_URL: "", MAIL_PROVIDER: "capture" },
           url: `http://localhost:${API_PORT}/healthz`,
-          reuseExistingServer: true,
+          reuseExistingServer: false,
           timeout: 60000,
         },
         {
           command: "bun run test:client",
+          env: { PORT: API_PORT, PREVIEW_PORT: String(CLIENT_PORT) },
           url: BASE_URL,
-          reuseExistingServer: true,
+          reuseExistingServer: false,
           timeout: 180000,
         },
       ],

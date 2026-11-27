@@ -42,6 +42,8 @@ export default defineConfig({
   // more than the test itself.
   preview: {
     port: Number(process.env.PREVIEW_PORT ?? 4173),
+    // Playwright waits on this exact port, so a taken port must fail the start.
+    strictPort: true,
     host,
     proxy: apiProxy,
   },
