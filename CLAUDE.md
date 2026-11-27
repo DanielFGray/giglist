@@ -44,7 +44,11 @@ comes first to the one that follows.
 - `bun run typecheck` — patched `tsc` with Effect diagnostics (`TS377xxx`)
 - `bun run lint` — type-aware oxlint with Effect rules (`effecttsgo/*`)
 - `bun run prepare` — re-patches `tsc` and `oxlint` binaries after install
-- `bun run test` — Playwright specs in `tests/`; builds the client and serves it on `vite preview` (needs the database and the API on `PORT`, which Playwright starts if it is down)
+- `bun run test` — Playwright specs in `tests/`. It starts its own API on
+  port 3920, with mail kept in memory (`MAIL_PROVIDER=capture`), and serves a
+  fresh client build on `vite preview` port 3921. It needs the database, and
+  it never reuses a running server: a second run at the same time fails at
+  start.
 - `bun run test:clean` — deletes the `test_*` users and bands the specs left behind (run it when no suite is running)
 - `bun run test:unit` — the vitest `unit` project: tests next to the code in `src/` and `worker/`, no database
 - `bun run test:db` — RLS checks in `tests/db/` as the authenticator, on a scratch database `giglist_dev_test` (`ops dev db reset`)
