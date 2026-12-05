@@ -20,9 +20,7 @@ handling, database errors and the visitor-role database access: the generic
 error classes, the failure boundary, `DatabaseError` and `toDatabaseError`,
 `onSqlState`, `errorMessage`, the `OwnerPool` and `ApiPool` connections, the
 database runners and `Visitor.run`. The app's own refusals are tagged classes
-in `src/api/errors.ts`. The visitor role's name is never derived from the
-database or its owner: the server requires `DATABASE_VISITOR`, and the API
-login is identified by privilege, not by name (ADR 0002 in stompbox).
+in `src/api/errors.ts`.
 
 When the template has no pattern for what you need, stop and ask the user
 which way to go: prove the pattern in this app and then port it to the
