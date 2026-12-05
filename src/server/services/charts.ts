@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { Context, Effect, Layer, Schema as S, Struct } from "effect"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import { IdRow } from "../rows"
 import { explains } from "gigbag.js/charts/changes"
 import { anchorText, parseDoc } from "gigbag.js/charts/doc"
@@ -43,7 +43,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
 
     /** Require that the song is visible to the caller. */
     const requireSong = Effect.fnUntraced(function* (songId: string) {
-      const rows = yield* requestDb.all(IdRow, (k) =>
+      const rows = yield* visitorDb.all(IdRow, (k) =>
         k.selectFrom("app_public.songs").select("id").where("id", "=", songId),
       )
       if (rows.length === 0) return yield* notMember()
@@ -52,7 +52,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
     /** Joins each chart to the text of its newest revision, in the wire shape. */
     const withNewestRevision = Effect.fn("Charts.withNewestRevision")(function* (charts: ReadonlyArray<ChartRow>) {
       if (charts.length === 0) return []
-      const revisions = yield* requestDb.all(RevisionRow, (k) =>
+      const revisions = yield* visitorDb.all(RevisionRow, (k) =>
         k
           .selectFrom("app_public.chart_revisions")
           .select(["id", "chart_id", "source"])
@@ -78,7 +78,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
 
     const listForSong = Effect.fn("Charts.listForSong")(function* (songId: string) {
       yield* requireSong(songId)
-      const charts = yield* requestDb.all(ChartRow, (k) =>
+      const charts = yield* visitorDb.all(ChartRow, (k) =>
         k.selectFrom("app_public.charts").select(CHART_COLUMNS).where("song_id", "=", songId).orderBy("created_at"),
       )
       return yield* withNewestRevision(charts)
@@ -88,7 +88,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       yield* requireSong(payload.song_id)
       // Both inserts share the request's transaction, so a failed revision leaves no chart.
       const writtenKey = payload.written_key ?? guessKey(payload.pasted)
-      const chart = yield* requestDb.one(ChartRow, (k) =>
+      const chart = yield* visitorDb.one(ChartRow, (k) =>
         k
           .insertInto("app_public.charts")
           .values({
@@ -99,7 +99,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           })
           .returning(CHART_COLUMNS),
       )
-      yield* requestDb.exec((k) =>
+      yield* visitorDb.exec((k) =>
         k
           .insertInto("app_public.chart_revisions")
           .values({ chart_id: chart.id, source: importPasted(payload.pasted, writtenKey) }),
@@ -111,7 +111,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       id: string,
       payload: typeof ChartRevisionInsert.Type,
     ) {
-      const found = yield* requestDb.maybe(ChartRow, (k) =>
+      const found = yield* visitorDb.maybe(ChartRow, (k) =>
         k.selectFrom("app_public.charts").select(CHART_COLUMNS).where("id", "=", id),
       )
       if (found._tag === "None") return yield* notMember()
@@ -131,7 +131,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       ) {
         return yield* new ChartRejected({ message: "The changes do not explain the new text" })
       }
-      yield* requestDb.exec((k) =>
+      yield* visitorDb.exec((k) =>
         k.insertInto("app_public.chart_revisions").values({
           chart_id: id,
           parent_id: payload.parent_id,
@@ -144,7 +144,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
 
     const remove = Effect.fn("Charts.remove")(function* (id: string) {
       // RLS limits the delete to charts on the caller's songs.
-      yield* requestDb.exec((k) => k.deleteFrom("app_public.charts").where("id", "=", id))
+      yield* visitorDb.exec((k) => k.deleteFrom("app_public.charts").where("id", "=", id))
     })
 
     /** Stores a Guitar Pro file byte for byte as a new score chart's only revision. */
@@ -159,13 +159,13 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       const bytes = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
       // The chart, its revision and the file share the request's transaction. The database
       // checks that the stored bytes hash to the revision's sha256.
-      const chart = yield* requestDb.one(ChartRow, (k) =>
+      const chart = yield* visitorDb.one(ChartRow, (k) =>
         k
           .insertInto("app_public.charts")
           .values({ song_id: upload.song_id, kind: "score", name: upload.name, written_key: null })
           .returning(CHART_COLUMNS),
       )
-      const revision = yield* requestDb.one(IdRow, (k) =>
+      const revision = yield* visitorDb.one(IdRow, (k) =>
         k
           .insertInto("app_public.chart_revisions")
           .values({
@@ -175,13 +175,13 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           })
           .returning("id"),
       )
-      yield* requestDb.exec((k) => k.insertInto("app_public.score_files").values({ revision_id: revision.id, bytes }))
+      yield* visitorDb.exec((k) => k.insertInto("app_public.score_files").values({ revision_id: revision.id, bytes }))
       return yield* present(chart)
     })
 
     const scoreFile = Effect.fn("Charts.scoreFile")(function* (revisionId: string) {
       // RLS hides a file outside the caller's bands, so a miss is a 403.
-      const file = yield* requestDb.maybe(S.Struct({ bytes: S.Uint8Array }), (k) =>
+      const file = yield* visitorDb.maybe(S.Struct({ bytes: S.Uint8Array }), (k) =>
         k.selectFrom("app_public.score_files").select("bytes").where("revision_id", "=", revisionId),
       )
       if (file._tag === "None") return yield* notMember()

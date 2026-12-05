@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schema } from "effect"
 import { sql } from "kysely"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 
 export class PublicUserMissing extends Schema.TaggedError<PublicUserMissing, { readonly brand: unique symbol }>()(
   "PublicUserMissing",
@@ -27,7 +27,7 @@ const PublicUserBandRow = Schema.Struct({ slug: Schema.String, name: Schema.Stri
 export class PublicUsers extends Context.Service<PublicUsers>()("giglist/publicUsers", {
   make: Effect.succeed({
     getPublicUserProfile: Effect.fn("PublicUsers.getProfile")(function* (username: string) {
-      const found = yield* requestDb.maybe(PublicUserRow, (k) =>
+      const found = yield* visitorDb.maybe(PublicUserRow, (k) =>
         k
           .selectFrom(
             sql<{
@@ -43,7 +43,7 @@ export class PublicUsers extends Context.Service<PublicUsers>()("giglist/publicU
       )
       const user = yield* Effect.fromOption(found, () => new PublicUserMissing({ username }))
 
-      const bands = yield* requestDb.all(PublicUserBandRow, (k) =>
+      const bands = yield* visitorDb.all(PublicUserBandRow, (k) =>
         k
           .selectFrom(
             sql<{

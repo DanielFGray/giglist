@@ -1,7 +1,8 @@
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { AuthDb, AuthVisitor, Db } from "./db"
+import { Features } from "@danielfgray/stompbox/delivery"
+import { ApiPool, OwnerPool, Visitor } from "@danielfgray/stompbox/visitor"
 import { GigListApi } from "../api/contracts"
 import { AuthApiGroupLive } from "./httpapi/auth"
 import { BandsApiGroupLive } from "./httpapi/bands"
@@ -70,19 +71,28 @@ const TestingLive = Layer.unwrap(
 )
 
 /**
- * The services the handlers use, and the database pools they share. Each
- * service layer provides the services its own `make` needs, so this list stays
- * flat; layers are memoized by reference, so a service that several layers
+ * The services the handlers use, and the database pools they share. Each service
+ * layer provides the services its own `make` needs, so this list stays flat;
+ * layers are memoized by reference, so a service that several layers
  * provide (LiveHub, Bands, Auth) is still one instance per process.
  *
- * User traffic runs on the authenticator connection as the visitor role, which
- * is what makes the RLS policies apply at all. The owner pool is reachable only
- * through the services that need app_private.
+ * Building `Visitor` checks the role contract on the API pool and refuses to
+ * start when the database's roles do not meet it. User traffic runs on the API
+ * pool as the visitor role, which is what makes the RLS policies apply at all.
+ * The owner pool is reachable only through the services that need app_private.
+ *
+ * `Features` is empty because setlist delivers its own schema with
+ * graphile-migrate; stompbox's delivery runner would be a second migrator for
+ * the same tables. The empty list is what the startup check compares against.
  */
+const DatabaseLive = Visitor.layer.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(ApiPool.layer, OwnerPool.layer, Layer.succeed(Features, [])),
+  ),
+)
+
 export const AppLayer = Layer.mergeAll(
-  AuthDb.layer,
-  AuthVisitor.layer,
-  Db.layer,
+  DatabaseLive,
   LiveHub.layer,
   ChartReader.layer,
   Auth.layer,

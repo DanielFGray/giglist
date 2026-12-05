@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Predicate, Schema as S, Struct } from "effect"
 import { sql, type Kysely } from "kysely"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import type { DB } from "../../../generated/DB.js"
 import { IdRow } from "../rows"
 import { Auth } from "./auth"
@@ -63,7 +63,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
      */
     const writing = <A, E, R>(setlistId: string, write: Effect.Effect<A, E, R>) =>
       Effect.gen(function* () {
-        const gigs = yield* requestDb.all(S.Struct({ gig_id: S.String }), (k) =>
+        const gigs = yield* visitorDb.all(S.Struct({ gig_id: S.String }), (k) =>
           k.selectFrom("app_public.gig_setlists").select("gig_id").where("setlist_id", "=", setlistId),
         )
         const result = yield* write
@@ -81,14 +81,14 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
 
     const list = Effect.fn("Setlists.list")(function* (bandId: string) {
       yield* requireMember(bandId)
-      return yield* requestDb.all(Setlist, (k) =>
+      return yield* visitorDb.all(Setlist, (k) =>
         selectSetlists(k).where("s.band_id", "=", bandId).orderBy("s.name").orderBy("s.id"),
       )
     })
 
     const create = Effect.fn("Setlists.create")(function* (payload: typeof SetlistInsert.Type) {
       yield* requireMember(payload.band_id)
-      const inserted = yield* requestDb.one(IdRow, (k) =>
+      const inserted = yield* visitorDb.one(IdRow, (k) =>
         k.insertInto("app_public.setlists").values({ band_id: payload.band_id, name: payload.name }).returning("id"),
       )
       return yield* setlistOrDie(inserted.id)
@@ -101,7 +101,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
           yield* setlistOr404(id)
           // An empty SET is not valid SQL, and an empty payload changes nothing.
           if (Struct.keys(payload).length > 0) {
-            yield* requestDb.exec((k) => k.updateTable("app_public.setlists").set(payload).where("id", "=", id))
+            yield* visitorDb.exec((k) => k.updateTable("app_public.setlists").set(payload).where("id", "=", id))
           }
           return yield* setlistOrDie(id)
         }),
@@ -122,11 +122,11 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
       source: { id: string; band_id: string },
       name: string,
     ) {
-      const created = yield* requestDb.one(IdRow, (k) =>
+      const created = yield* visitorDb.one(IdRow, (k) =>
         k.insertInto("app_public.setlists").values({ band_id: source.band_id, name }).returning("id"),
       )
       // The entries keep their keys, so the copy plays in the same order.
-      yield* requestDb.exec((k) =>
+      yield* visitorDb.exec((k) =>
         k
           .insertInto("app_public.setlist_entries")
           .columns(["setlist_id", "song_id", "position_key", "key_override", "tempo_override", "notes_override"])
@@ -152,7 +152,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
         id,
         Effect.gen(function* () {
           yield* setlistOr404(id)
-          yield* requestDb.exec((k) => k.deleteFrom("app_public.setlists").where("id", "=", id))
+          yield* visitorDb.exec((k) => k.deleteFrom("app_public.setlists").where("id", "=", id))
         }),
       )
     })
@@ -170,7 +170,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
           const setlist = yield* setlistOr404(id)
           yield* requireBandSong(payload.song_id, setlist.band_id)
           // A new entry plays last.
-          const newest = yield* requestDb.maybe(S.Struct({ position_key: S.String }), (k) =>
+          const newest = yield* visitorDb.maybe(S.Struct({ position_key: S.String }), (k) =>
             k
               .selectFrom("app_public.setlist_entries")
               .select("position_key")
@@ -182,7 +182,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
             onNone: () => null,
             onSome: (row) => row.position_key,
           })
-          const inserted = yield* requestDb.one(IdRow, (k) =>
+          const inserted = yield* visitorDb.one(IdRow, (k) =>
             k
               .insertInto("app_public.setlist_entries")
               .values({
@@ -210,7 +210,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
           if (payload.song_id !== undefined) yield* requireBandSong(payload.song_id, setlist.band_id)
           // An empty SET is not valid SQL, and an empty payload changes nothing.
           if (Struct.keys(payload).length > 0) {
-            yield* requestDb.exec((k) =>
+            yield* visitorDb.exec((k) =>
               k
                 .updateTable("app_public.setlist_entries")
                 .set(payload)
@@ -228,7 +228,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
         id,
         Effect.gen(function* () {
           yield* setlistOr404(id)
-          yield* requestDb.exec((k) =>
+          yield* visitorDb.exec((k) =>
             k.deleteFrom("app_public.setlist_entries").where("id", "=", entryId).where("setlist_id", "=", id),
           )
         }),
@@ -242,7 +242,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
           yield* setlistOr404(id)
           // Serialise all moves for one setlist before reading neighbour keys.
           yield* lockSetlist(id)
-          const rows = yield* requestDb.all(S.Struct({ id: S.String, position_key: S.String }), (k) =>
+          const rows = yield* visitorDb.all(S.Struct({ id: S.String, position_key: S.String }), (k) =>
             k
               .selectFrom("app_public.setlist_entries")
               .select(["id", "position_key"])
@@ -263,7 +263,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
             })
           }
           yield* Effect.forEach(writes.value, (write) =>
-            requestDb.exec((k) =>
+            visitorDb.exec((k) =>
               k
                 .updateTable("app_public.setlist_entries")
                 .set({ position_key: write.position_key })
@@ -333,14 +333,14 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
  */
 const requireBandSong = Effect.fnUntraced(function* (songId: string, bandId: string) {
   const forbidden = new SetlistRefused({ message: "That song is not in this band" })
-  const song = yield* requestDb.maybe(S.Struct({ band_id: S.String }), (k) =>
+  const song = yield* visitorDb.maybe(S.Struct({ band_id: S.String }), (k) =>
     k.selectFrom("app_public.songs").select("band_id").where("id", "=", songId),
   )
   if (Option.isNone(song) || song.value.band_id !== bandId) return yield* forbidden
 })
 
 const lockSetlist = Effect.fnUntraced(function* (setlistId: string) {
-  yield* requestDb.exec((k) => k.selectFrom("app_public.setlists").select("id").where("id", "=", setlistId).forUpdate())
+  yield* visitorDb.exec((k) => k.selectFrom("app_public.setlists").select("id").where("id", "=", setlistId).forUpdate())
 })
 
 /**
@@ -380,7 +380,7 @@ const selectSetlists = (k: Kysely<DB>) =>
  * own schema) becomes a defect, so only the real 404 stays in the error channel.
  */
 const setlistOr404 = Effect.fnUntraced(function* (id: string) {
-  const found = yield* requestDb.maybe(Setlist, (k) => selectSetlists(k).where("s.id", "=", id))
+  const found = yield* visitorDb.maybe(Setlist, (k) => selectSetlists(k).where("s.id", "=", id))
   return yield* Effect.fromOption(found, () => new SetlistMissing({ id, message: "That setlist was not found" }))
 })
 
@@ -393,7 +393,7 @@ const setlistOrDie = (id: string) => setlistOr404(id).pipe(Effect.catchTag("Setl
  * inheritance itself.
  */
 const entriesFor = (setlistId: string) =>
-  requestDb.all(SetlistEntry, (k) =>
+  visitorDb.all(SetlistEntry, (k) =>
     k
       .selectFrom("app_public.setlist_entries_resolved")
       .selectAll()
@@ -404,7 +404,7 @@ const entriesFor = (setlistId: string) =>
 
 /** One entry, scoped to `setlistId` so the id alone cannot reach another band. */
 const entryOr404 = Effect.fnUntraced(function* (entryId: string, setlistId: string) {
-  const found = yield* requestDb.maybe(SetlistEntry, (k) =>
+  const found = yield* visitorDb.maybe(SetlistEntry, (k) =>
     k
       .selectFrom("app_public.setlist_entries_resolved")
       .selectAll()

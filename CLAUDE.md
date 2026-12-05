@@ -15,10 +15,12 @@ The backend follows ~/build/effect-web-template. Before you add or change a
 backend pattern (config, HTTP server, database access, errors, sessions, rate
 limits, Valkey, realtime, worker, tests), read how the template does it and do
 the same. Security code and auth SQL will come from `@danielfgray/stompbox`
-(~/build/stompbox). The app depends on stompbox (v0.2.0) for HTTP failure
-handling and database errors: the generic error classes, the failure boundary,
-`DatabaseError` and `toDatabaseError`, `onSqlState` and `errorMessage`. The
-app's own refusals are tagged classes in `src/api/errors.ts`.
+(~/build/stompbox). The app depends on stompbox (v0.4.0) for HTTP failure
+handling, database errors and the visitor-role database access: the generic
+error classes, the failure boundary, `DatabaseError` and `toDatabaseError`,
+`onSqlState`, `errorMessage`, the `OwnerPool` and `ApiPool` connections, the
+database runners and `Visitor.run`. The app's own refusals are tagged classes
+in `src/api/errors.ts`.
 
 When the template has no pattern for what you need, stop and ask the user
 which way to go: prove the pattern in this app and then port it to the
@@ -29,7 +31,7 @@ comes first to the one that follows.
 ## Effect Patterns
 
 - Use @effect/sql-kysely for all queries — stay in Effect, no promise conversion
-- Database access via the `RequestDatabase` tag, which only `withAuthContext` provides
+- Database access via `visitorDb`, which requires `VisitorTransaction`; only `withAuthContext` (over stompbox's `Visitor.run`) provides it
 - Use `withAuthContext` pattern to set RLS session context before queries
 
 ## Design references

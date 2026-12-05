@@ -1,7 +1,8 @@
 import { Effect, Layer, Option, Redacted, Schema as S } from "effect"
 import { sql } from "kysely"
+import { runnerOn } from "@danielfgray/stompbox/db"
+import { OwnerPool } from "@danielfgray/stompbox/visitor"
 import { nodeEnv } from "../config"
-import { Db, queriesOn } from "../db"
 import type { DB } from "../../../generated/DB.js"
 import { CurrentSession, SessionMiddleware, type SessionData } from "../../api/session"
 
@@ -10,7 +11,10 @@ const noSession: SessionData = { sessionId: "", userId: null }
 export const SessionMiddlewareLive = Layer.effect(
   SessionMiddleware,
   Effect.gen(function* () {
-    const ownerDb = queriesOn<DB>(yield* Db)
+    // The pool is taken when the layer builds, so the middleware's effect does
+    // not require a database service per request.
+    const owner = yield* OwnerPool
+    const ownerDb = runnerOn<DB, never>(Effect.succeed(owner))
     // v4 middleware runs as a wrapper: it receives the inner handler effect and
     // the decoded credential, and must provide the session it declares.
     return {

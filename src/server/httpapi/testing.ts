@@ -1,8 +1,9 @@
-import { Effect, Layer, Redacted, Schema, Struct } from "effect"
+import { Effect, Layer, Option, Redacted, Schema, Struct } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { HttpServerResponse } from "effect/http"
 import { sql } from "kysely"
-import { ownerDb, withOwnerTransaction } from "../db"
+import { RequestSession, Visitor } from "@danielfgray/stompbox/visitor"
+import { ownerDb, visitorDb } from "../db"
 import { IdRow } from "../rows"
 import { Auth } from "../services/auth"
 import { gravatarUrl } from "../gravatar"
@@ -47,12 +48,10 @@ const TestingApiGroupLive = HttpApiBuilder.group(TestingApi, "testing", (handler
               password: Redacted.make(payload.password),
             })
 
-            yield* withOwnerTransaction(
-              Effect.gen(function* () {
-                yield* ownerDb.exec((k) =>
-                  k.selectNoFrom([sql<string>`set_config('my.session_id', ${session.sessionId}, true)`.as("_")]),
-                )
-                yield* ownerDb.exec((k) =>
+            const visitor = yield* Visitor
+            yield* visitor
+              .run(
+                visitorDb.exec((k) =>
                   k
                     .selectFrom(
                       sql`app_public.create_band(
@@ -61,9 +60,9 @@ const TestingApiGroupLive = HttpApiBuilder.group(TestingApi, "testing", (handler
                   )`.as("b"),
                     )
                     .selectAll(),
-                )
-              }),
-            )
+                ),
+              )
+              .pipe(Effect.provideService(RequestSession, Option.some(session.sessionId)))
 
             return { success: true }
           },
@@ -91,7 +90,7 @@ const TestingApiGroupLive = HttpApiBuilder.group(TestingApi, "testing", (handler
       .handle(
         "setPositionKeys",
         Effect.fnUntraced(function* ({ payload }) {
-          yield* withOwnerTransaction(
+          yield* ownerDb.withTransaction(
             Effect.gen(function* () {
               yield* Effect.forEach(payload.entries, (entry) =>
                 ownerDb.exec((k) =>
