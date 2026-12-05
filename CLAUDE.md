@@ -15,7 +15,7 @@ The backend follows ~/build/effect-web-template. Before you add or change a
 backend pattern (config, HTTP server, database access, errors, sessions, rate
 limits, Valkey, realtime, worker, tests), read how the template does it and do
 the same. Security code and auth SQL will come from `@danielfgray/stompbox`
-(~/build/stompbox). The app depends on stompbox (v0.4.0) for HTTP failure
+(~/build/stompbox). The app depends on stompbox (v0.6.2) for HTTP failure
 handling, database errors and the visitor-role database access: the generic
 error classes, the failure boundary, `DatabaseError` and `toDatabaseError`,
 `onSqlState`, `errorMessage`, the `OwnerPool` and `ApiPool` connections, the
