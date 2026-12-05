@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { sql } from "kysely"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import {
   BandInfo,
   BandInvitation,
@@ -41,7 +41,7 @@ const bandColumns = [
 ] as const
 
 /**
- * Band reads and writes, each run on the request's connection, `RequestDatabase`.
+ * Band reads and writes, each run on the request's transaction, as the visitor.
  * The methods yield it themselves rather than capturing one at layer build,
  * because only `withAuthContext` provides it, once per request.
  */
@@ -56,7 +56,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
         new BandRefused({
           message: "Could not transfer ownership — you must be the owner and the person a member",
         })
-      const transferred = yield* requestDb.maybe(MaybeIdRow, (k) =>
+      const transferred = yield* visitorDb.maybe(MaybeIdRow, (k) =>
         k
           .selectFrom(
             sql<{ id: string | null }>`app_public.transfer_band_ownership(
@@ -80,7 +80,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
      * through `app_public.public_band`, never through a policy.
      */
     const getUserBands = Effect.fn("Bands.getUserBands")(function* () {
-      return yield* requestDb.all(BandInfo, (k) =>
+      return yield* visitorDb.all(BandInfo, (k) =>
         k
           .selectFrom("app_public.band_memberships")
           .innerJoin("app_public.bands", "app_public.bands.id", "app_public.band_memberships.band_id")
@@ -91,7 +91,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
     })
 
     const getBandMembers = Effect.fn("Bands.getBandMembers")(function* (bandId: string) {
-      return yield* requestDb.all(BandMember, (k) =>
+      return yield* visitorDb.all(BandMember, (k) =>
         k
           .selectFrom("app_public.band_memberships")
           .innerJoin("app_public.users", "app_public.users.id", "app_public.band_memberships.user_id")
@@ -112,7 +112,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     const createBand = Effect.fn("Bands.createBand")(
       function* (args: { slug: string; name: string }) {
-        const created = yield* requestDb.maybe(MaybeIdRow, (k) =>
+        const created = yield* visitorDb.maybe(MaybeIdRow, (k) =>
           k
             .selectFrom(
               sql<{ id: string | null }>`app_public.create_band(
@@ -125,7 +125,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
         const failed = () => new BandRefused({ message: "Failed to create band" })
         const id = (yield* Effect.fromOption(created, failed)).id
         if (!id) return yield* failed()
-        return yield* requestDb.one(BandInfo, (k) =>
+        return yield* visitorDb.one(BandInfo, (k) =>
           k.selectFrom("app_public.bands").select(bandColumns).where("app_public.bands.id", "=", id),
         )
       },
@@ -138,7 +138,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     const inviteToBand = Effect.fn("Bands.inviteToBand")(
       function* (args: { bandId: string; username?: string; email?: string }) {
-        yield* requestDb.exec((k) =>
+        yield* visitorDb.exec((k) =>
           k.selectNoFrom([
             sql`app_public.invite_to_band(
             band_id => ${args.bandId}::uuid,
@@ -164,7 +164,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     /** The invitations addressed to the current user. */
     const listInvitations = Effect.fn("Bands.listInvitations")(function* () {
-      return yield* requestDb.all(BandInvitation, (k) =>
+      return yield* visitorDb.all(BandInvitation, (k) =>
         k
           .selectFrom(
             sql<{
@@ -179,7 +179,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     const acceptInvitation = Effect.fn("Bands.acceptInvitation")(
       function* (invitationId: string, code: string | null) {
-        const row = yield* requestDb.one(Schema.Struct({ band_id: Schema.String }), (k) =>
+        const row = yield* visitorDb.one(Schema.Struct({ band_id: Schema.String }), (k) =>
           k.selectNoFrom([
             sql<string>`app_public.accept_invitation_to_band(${invitationId}::uuid, ${code}::text)`.as("band_id"),
           ]),
@@ -194,7 +194,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
     )
 
     const declineInvitation = Effect.fn("Bands.declineInvitation")(function* (invitationId: string) {
-      yield* requestDb.exec((k) =>
+      yield* visitorDb.exec((k) =>
         k.selectNoFrom([sql`app_public.decline_invitation_to_band(${invitationId}::uuid)`.as("_")]),
       )
     })
@@ -202,7 +202,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
     /** Pending invitations for a band. Only the owner may call this. */
     const listPendingInvitations = Effect.fn("Bands.listPendingInvitations")(
       function* (bandId: string) {
-        return yield* requestDb.all(PendingInvitation, (k) =>
+        return yield* visitorDb.all(PendingInvitation, (k) =>
           k
             .selectFrom(
               sql<{
@@ -222,7 +222,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
     /** Delete a pending invitation. Only the band's owner may cancel it. */
     const cancelInvitation = Effect.fn("Bands.cancelInvitation")(
       function* (args: { bandId: string; invitationId: string }) {
-        yield* requestDb.exec((k) =>
+        yield* visitorDb.exec((k) =>
           k.selectNoFrom([sql`app_public.cancel_invitation(${args.bandId}::uuid, ${args.invitationId}::uuid)`.as("_")]),
         )
       },
@@ -234,7 +234,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     /** Whether the request's user owns `bandId`, or a refusal when they are not a member. */
     const requireMembership = Effect.fnUntraced(function* (bandId: string) {
-      const mine = yield* requestDb.maybe(Schema.Struct({ is_owner: Schema.Boolean }), (k) =>
+      const mine = yield* visitorDb.maybe(Schema.Struct({ is_owner: Schema.Boolean }), (k) =>
         k
           .selectFrom("app_public.band_memberships")
           .select(["is_owner"])
@@ -249,7 +249,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       if (!mine.is_owner) {
         return yield* new BandRefused({ message: "Only the owner can delete the band" })
       }
-      yield* requestDb.exec((k) => k.selectNoFrom([sql`app_public.delete_band(${bandId}::uuid)`.as("_")]))
+      yield* visitorDb.exec((k) => k.selectNoFrom([sql`app_public.delete_band(${bandId}::uuid)`.as("_")]))
     })
 
     const updateBand = Effect.fn("Bands.updateBand")(function* ({
@@ -270,14 +270,14 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       }
       const changed = Object.values(patch).some((v) => v !== undefined)
       const row = changed
-        ? requestDb.maybe(BandInfo, (k) =>
+        ? visitorDb.maybe(BandInfo, (k) =>
             k
               .updateTable("app_public.bands")
               .set(patch)
               .where("app_public.bands.id", "=", bandId)
               .returning(bandColumns),
           )
-        : requestDb.maybe(BandInfo, (k) =>
+        : visitorDb.maybe(BandInfo, (k) =>
             k.selectFrom("app_public.bands").select(bandColumns).where("app_public.bands.id", "=", bandId),
           )
       return yield* Effect.flatMap(row, (found) =>
@@ -293,7 +293,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
      * that list hidden.
      */
     const getPublicBandProfile = Effect.fn("Bands.getPublicBandProfile")(function* (slug: string) {
-      const found = yield* requestDb.maybe(PublicBandRow, (k) =>
+      const found = yield* visitorDb.maybe(PublicBandRow, (k) =>
         k
           .selectFrom(
             sql<{
@@ -308,7 +308,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       )
       const band = yield* Effect.fromOption(found, () => new PublicBandMissing({ slug }))
 
-      const members = yield* requestDb.all(PublicBandMember, (k) =>
+      const members = yield* visitorDb.all(PublicBandMember, (k) =>
         k
           .selectFrom(
             sql<{
@@ -323,7 +323,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
       // `date` as text: the driver would otherwise build a local-midnight Date,
       // which shifts the day in any zone west of UTC.
-      const gigs = yield* requestDb.all(PublicBandGig, (k) =>
+      const gigs = yield* visitorDb.all(PublicBandGig, (k) =>
         k
           .selectFrom(
             sql<{
@@ -334,7 +334,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
           .select(["g.venue", sql<string>`g.gig_date::text`.as("gig_date")]),
       )
 
-      const songs = yield* requestDb.all(PublicBandSong, (k) =>
+      const songs = yield* visitorDb.all(PublicBandSong, (k) =>
         k
           .selectFrom(
             sql<{
@@ -359,7 +359,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
 
     const removeMember = Effect.fn("Bands.removeMember")(
       function* (args: { bandId: string; userId: string }) {
-        const me = yield* requestDb.one(Schema.Struct({ user_id: Schema.NullOr(Schema.String) }), (k) =>
+        const me = yield* visitorDb.one(Schema.Struct({ user_id: Schema.NullOr(Schema.String) }), (k) =>
           k.selectNoFrom([sql<string | null>`app_public.current_user_id()`.as("user_id")]),
         )
 
@@ -367,7 +367,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
           return yield* new BandRefused({ message: "Use Leave to remove yourself" })
         }
 
-        yield* requestDb.exec((k) =>
+        yield* visitorDb.exec((k) =>
           k.selectNoFrom([
             sql`app_public.remove_from_band(
             ${args.bandId}::uuid,
@@ -387,7 +387,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       bandId: string
       transferTo: string | undefined
     }) {
-      const mine = yield* requestDb.maybe(Schema.Struct({ user_id: Schema.String, is_owner: Schema.Boolean }), (k) =>
+      const mine = yield* visitorDb.maybe(Schema.Struct({ user_id: Schema.String, is_owner: Schema.Boolean }), (k) =>
         k
           .selectFrom("app_public.band_memberships")
           .select(["user_id", "is_owner"])
@@ -397,7 +397,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       const me = yield* Effect.fromOption(mine, () => new BandRefused({ message: "You are not a member of that band" }))
 
       if (me.is_owner) {
-        const others = yield* requestDb.all(Schema.Struct({ user_id: Schema.String }), (k) =>
+        const others = yield* visitorDb.all(Schema.Struct({ user_id: Schema.String }), (k) =>
           k
             .selectFrom("app_public.band_memberships")
             .select(["user_id"])
@@ -420,7 +420,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
         yield* transferOwnership({ bandId: args.bandId, userId: args.transferTo })
       }
 
-      yield* requestDb.exec((k) =>
+      yield* visitorDb.exec((k) =>
         k.selectNoFrom([
           sql`app_public.remove_from_band(
             ${args.bandId}::uuid,
@@ -438,7 +438,7 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
     const isMember = Effect.fn("Bands.isMember")(function* (bandId: string) {
       // `current_user_member_band_ids()` is a `setof uuid`; `select * from fn() as ids`
       // names its one column after the alias.
-      const rows = yield* requestDb.all(Schema.Struct({ ids: Schema.String }), (k) =>
+      const rows = yield* visitorDb.all(Schema.Struct({ ids: Schema.String }), (k) =>
         k.selectFrom(sql<{ ids: string }>`app_public.current_user_member_band_ids()`.as("ids")).selectAll(),
       )
       return rows.some((row) => row.ids === bandId)

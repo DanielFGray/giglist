@@ -1,12 +1,13 @@
 import { describe, expect, it } from "@effect/vitest"
-import { PgClient } from "@effect/sql-pg"
-import { Config, Effect, Layer, Schema as S } from "effect"
+import { Effect, Layer, Schema as S } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { toDatabaseError } from "@danielfgray/stompbox/db"
+import { Features } from "@danielfgray/stompbox/delivery"
 import { FailureBoundaryLayer } from "@danielfgray/stompbox/http/server"
+import { ApiPool, OwnerPool, Visitor } from "@danielfgray/stompbox/visitor"
 import { FailureBoundary } from "../api/failure-boundary"
-import { AuthDb, AuthVisitor, requestDb, withAuthContext } from "./db"
+import { visitorDb, withAuthContext } from "./db"
 import { toHttpError } from "./dbErrors"
 import { answerRequest, collectLogs, type LogLine } from "./test/probe"
 
@@ -42,10 +43,7 @@ const statements: Record<(typeof statementNames)[number], string> = {
  * so the handler sees the same DatabaseError.
  */
 const runRaw = (statement: string) =>
-  Effect.gen(function* () {
-    const client = yield* PgClient.PgClient
-    return yield* client.unsafe(statement)
-  }).pipe(toDatabaseError)
+  Effect.flatMap(Effect.service(OwnerPool), (client) => client.unsafe(statement)).pipe(toDatabaseError)
 
 const ProbeApi = HttpApi.make("probe")
   .add(
@@ -76,7 +74,7 @@ const ProbeHandlers = HttpApiBuilder.group(ProbeApi, "probe", (handlers) =>
       "visitorInsert",
       Effect.fn("Probe.visitorInsert")(function* () {
         // No session, so the request runs as the visitor, who may not insert a song.
-        yield* requestDb
+        yield* visitorDb
           .exec((k) =>
             k.insertInto("app_public.songs").values({ band_id: "00000000-0000-0000-0000-000000000000", title: "x" }),
           )
@@ -89,7 +87,11 @@ const served = HttpApiBuilder.layer(ProbeApi).pipe(
   Layer.provide(ProbeHandlers),
   Layer.provide(FailureBoundaryLayer.make(FailureBoundary, toHttpError)),
   Layer.provideMerge(
-    Layer.mergeAll(AuthDb.layer, AuthVisitor.layer, PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })),
+    Visitor.layer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(ApiPool.layer, OwnerPool.layer, Layer.succeed(Features, [])),
+      ),
+    ),
   ),
   Layer.provide(HttpServer.layerServices),
 )

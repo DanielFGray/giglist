@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Redacted, Schema as S } from "effect"
 import { sql } from "kysely"
-import { ownerDb, requestDb, withOwnerTransaction } from "../db"
+import { ownerDb, visitorDb } from "../db"
 import { type DatabaseError, onSqlState } from "@danielfgray/stompbox/db"
 import { AuthUser, UserEmail } from "../../api/auth"
 import { gravatarUrl } from "../gravatar"
@@ -64,14 +64,14 @@ const emptyToNull = (value: string | null) => {
 /**
  * Account, session and email operations. Each method yields the connection it
  * needs itself: `ownerDb` (the owner pool) for the token and session functions
- * that run without a signed-in user, and `requestDb` for everything a request
+ * that run without a signed-in user, and `visitorDb` for everything a request
  * does as the user, which only `withAuthContext` provides.
  */
 export class Auth extends Context.Service<Auth>()("giglist/auth", {
   make: Effect.sync(() => {
     /** Band owners must transfer or delete those bands before account deletion. */
     const requireNoOwnedBands = Effect.fn("Auth.requireNoOwnedBands")(function* () {
-      const owned = yield* requestDb.maybe(S.Struct({ band_id: S.String }), (k) =>
+      const owned = yield* visitorDb.maybe(S.Struct({ band_id: S.String }), (k) =>
         k
           .selectFrom("app_public.band_memberships")
           .select(["band_id"])
@@ -115,7 +115,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
      * code opens it; a wrong code or a used invitation reads as missing.
      */
     const invitationPreview = Effect.fn("Auth.invitationPreview")(function* (invitationId: string, code: string) {
-      const preview = yield* requestDb.maybe(InvitationPreviewRow, (k) =>
+      const preview = yield* visitorDb.maybe(InvitationPreviewRow, (k) =>
         k
           .selectFrom(
             sql<{
@@ -137,7 +137,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
      */
     const joinByInvitation = Effect.fn("Auth.joinByInvitation")(
       function* (args: { invitationId: string; code: string; username: string; password: Redacted.Redacted<string> }) {
-        return yield* withOwnerTransaction(
+        return yield* ownerDb.withTransaction(
           Effect.gen(function* () {
             const preview = yield* ownerDb.maybe(S.Struct({ email: S.String }), (k) =>
               k
@@ -239,7 +239,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
 
     /** The request's user, or null for an anonymous visitor. */
     const getMe = Effect.fn("Auth.getMe")(function* () {
-      const me = yield* requestDb.maybe(AuthUser, (k) =>
+      const me = yield* visitorDb.maybe(AuthUser, (k) =>
         k
           .selectFrom("app_public.users")
           .select(profileColumns)
@@ -258,7 +258,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
         page_theme?: string | null
         page_options?: Record<string, string>
       }) {
-        const updated = yield* requestDb.maybe(AuthUser, (k) =>
+        const updated = yield* visitorDb.maybe(AuthUser, (k) =>
           k
             .updateTable("app_public.users")
             .set({
@@ -290,7 +290,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
     const changePassword = Effect.fn("Auth.changePassword")(
       function* (args: { oldPassword: Redacted.Redacted<string>; newPassword: Redacted.Redacted<string> }) {
         // A scalar `select * from fn() as alias` names the column after the alias.
-        const changed = yield* requestDb.maybe(OkRow, (k) =>
+        const changed = yield* visitorDb.maybe(OkRow, (k) =>
           k
             .selectFrom(
               sql<{ ok: boolean }>`app_public.change_password(
@@ -313,7 +313,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
     )
 
     const listEmails = Effect.fn("Auth.listEmails")(function* () {
-      return yield* requestDb.all(UserEmail, (k) =>
+      return yield* visitorDb.all(UserEmail, (k) =>
         k
           .selectFrom("app_public.user_emails")
           .select(emailColumns)
@@ -324,7 +324,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
 
     const addEmail = Effect.fn("Auth.addEmail")(
       function* (email: string) {
-        return yield* requestDb.one(UserEmail, (k) =>
+        return yield* visitorDb.one(UserEmail, (k) =>
           k.insertInto("app_public.user_emails").values({ email }).returning(emailColumns),
         )
       },
@@ -336,7 +336,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
 
     const removeEmail = Effect.fn("Auth.removeEmail")(
       function* (emailId: string) {
-        const deleted = yield* requestDb.all(IdRow, (k) =>
+        const deleted = yield* visitorDb.all(IdRow, (k) =>
           k.deleteFrom("app_public.user_emails").where("id", "=", emailId).returning(["id"]),
         )
         if (deleted.length === 0) {
@@ -350,7 +350,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
 
     const makeEmailPrimary = Effect.fn("Auth.makeEmailPrimary")(
       function* (emailId: string) {
-        const primary = yield* requestDb.maybe(UserEmail, (k) =>
+        const primary = yield* visitorDb.maybe(UserEmail, (k) =>
           k
             .selectFrom(
               sql<{
@@ -372,7 +372,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
     )
 
     const resendEmailVerification = Effect.fn("Auth.resendEmailVerification")(function* (emailId: string) {
-      const resent = yield* requestDb.maybe(OkRow, (k) =>
+      const resent = yield* visitorDb.maybe(OkRow, (k) =>
         k
           .selectFrom(sql<{ ok: boolean }>`app_public.resend_email_verification_code(${emailId}::uuid)`.as("ok"))
           .selectAll(),
@@ -406,7 +406,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
     const requestAccountDeletion = Effect.fn("Auth.requestAccountDeletion")(
       function* () {
         yield* requireNoOwnedBands()
-        const requested = yield* requestDb.maybe(OkRow, (k) =>
+        const requested = yield* visitorDb.maybe(OkRow, (k) =>
           k.selectFrom(sql<{ ok: boolean }>`app_public.request_account_deletion()`.as("ok")).selectAll(),
         )
         const ok = yield* Effect.fromOption(
@@ -425,7 +425,7 @@ export class Auth extends Context.Service<Auth>()("giglist/auth", {
     const confirmAccountDeletion = Effect.fn("Auth.confirmAccountDeletion")(
       function* (token: string) {
         yield* requireNoOwnedBands()
-        const confirmed = yield* requestDb.maybe(OkRow, (k) =>
+        const confirmed = yield* visitorDb.maybe(OkRow, (k) =>
           k.selectFrom(sql<{ ok: boolean }>`app_public.confirm_account_deletion(${token})`.as("ok")).selectAll(),
         )
         const ok = yield* Effect.fromOption(confirmed, () => new AccountError({ message: "Could not delete account" }))

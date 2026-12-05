@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Schema as S } from "effect"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import { IdRow } from "../rows"
 import { Mark, RevisionStep, Stamp, type MarkInsert, type MarkUpdate, type StampInsert } from "../../api/marks"
 
@@ -43,18 +43,18 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
      * the caller's bands, so a missing revision and a foreign one look the same.
      */
     const requireRevision = Effect.fnUntraced(function* (revisionId: string) {
-      const rows = yield* requestDb.all(IdRow, (k) =>
+      const rows = yield* visitorDb.all(IdRow, (k) =>
         k.selectFrom("app_public.chart_revisions").select("id").where("id", "=", revisionId),
       )
       if (rows.length === 0) return yield* notMember()
     })
 
     const listForChart = Effect.fn("Marks.listForChart")(function* (chartId: string) {
-      const charts = yield* requestDb.all(IdRow, (k) =>
+      const charts = yield* visitorDb.all(IdRow, (k) =>
         k.selectFrom("app_public.charts").select("id").where("id", "=", chartId),
       )
       if (charts.length === 0) return yield* notMember()
-      const marks = yield* requestDb.all(Mark, (k) =>
+      const marks = yield* visitorDb.all(Mark, (k) =>
         k
           .selectFrom("app_public.marks as m")
           .innerJoin("app_public.chart_revisions as r", "r.id", "m.revision_id")
@@ -64,7 +64,7 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
           .orderBy("m.created_at"),
       )
       if (marks.length === 0) return { marks: [], revisions: [] }
-      const oldest = yield* requestDb.one(S.Struct({ created_at: S.Date }), (k) =>
+      const oldest = yield* visitorDb.one(S.Struct({ created_at: S.Date }), (k) =>
         k
           .selectFrom("app_public.chart_revisions")
           .select("created_at")
@@ -76,7 +76,7 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
           .orderBy("created_at")
           .limit(1),
       )
-      const revisions = yield* requestDb.all(RevisionStep, (k) =>
+      const revisions = yield* visitorDb.all(RevisionStep, (k) =>
         k
           .selectFrom("app_public.chart_revisions")
           .select(["id", "source", "changes"])
@@ -91,7 +91,7 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
     const create = Effect.fn("Marks.create")(function* (payload: typeof MarkInsert.Type) {
       yield* requireRevision(payload.revision_id)
       // user_id is the session's user by default and cannot be set.
-      return yield* requestDb.one(Mark, (k) =>
+      return yield* visitorDb.one(Mark, (k) =>
         k.insertInto("app_public.marks").values(placement(payload)).returning(MARK_COLUMNS),
       )
     })
@@ -99,27 +99,27 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
     const update = Effect.fn("Marks.update")(function* (id: string, payload: typeof MarkUpdate.Type) {
       yield* requireRevision(payload.revision_id)
       // The update policy limits this to the caller's own marks.
-      const row = yield* requestDb.maybe(Mark, (k) =>
+      const row = yield* visitorDb.maybe(Mark, (k) =>
         k.updateTable("app_public.marks").set(placement(payload)).where("id", "=", id).returning(MARK_COLUMNS),
       )
       return yield* Effect.fromOption(row, () => new MarkMissing({ id, message: "That mark was not found" }))
     })
 
     const remove = Effect.fn("Marks.remove")(function* (id: string) {
-      const rows = yield* requestDb.all(IdRow, (k) =>
+      const rows = yield* visitorDb.all(IdRow, (k) =>
         k.deleteFrom("app_public.marks").where("id", "=", id).returning("id"),
       )
       if (rows.length === 0) return yield* new MarkMissing({ id, message: "That mark was not found" })
     })
 
     const listStamps = Effect.fn("Marks.listStamps")(function* () {
-      return yield* requestDb.all(Stamp, (k) =>
+      return yield* visitorDb.all(Stamp, (k) =>
         k.selectFrom("app_public.stamps").select(["id", "name", "body", "created_at"]).orderBy("created_at"),
       )
     })
 
     const createStamp = Effect.fn("Marks.createStamp")(function* (payload: typeof StampInsert.Type) {
-      return yield* requestDb.one(Stamp, (k) =>
+      return yield* visitorDb.one(Stamp, (k) =>
         k
           .insertInto("app_public.stamps")
           .values({ name: payload.name, body: JSON.stringify(payload.body) })
@@ -128,7 +128,7 @@ export class Marks extends Context.Service<Marks>()("giglist/marks", {
     })
 
     const removeStamp = Effect.fn("Marks.removeStamp")(function* (id: string) {
-      const rows = yield* requestDb.all(IdRow, (k) =>
+      const rows = yield* visitorDb.all(IdRow, (k) =>
         k.deleteFrom("app_public.stamps").where("id", "=", id).returning("id"),
       )
       if (rows.length === 0) return yield* new MarkMissing({ id, message: "That stamp was not found" })

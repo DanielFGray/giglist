@@ -1,7 +1,8 @@
 import { Config, Effect, Layer } from "effect"
 import { HttpRouter, HttpServerResponse } from "effect/http"
 import { sql } from "kysely"
-import { AuthDb, Db, queriesOn } from "../db"
+import { runnerOn } from "@danielfgray/stompbox/db"
+import { ApiPool, OwnerPool } from "@danielfgray/stompbox/visitor"
 import type { DB } from "../../../generated/DB.js"
 import { Worker } from "../../../worker/worker"
 
@@ -16,11 +17,17 @@ export const HealthLive = Layer.unwrap(
   Effect.gen(function* () {
     const commit = yield* Config.String("GIT_COMMIT").pipe(Config.withDefault("unknown"))
     const worker = yield* Worker
-    const owner = queriesOn<DB>(yield* Db)
-    const authenticator = queriesOn<DB>(yield* AuthDb)
+    const api = yield* ApiPool
+    const owner = yield* OwnerPool
+    // The API pool is the authenticator, so one `select 1` proves the login
+    // that every request needs is reachable. It runs outside `Visitor.run`:
+    // the health check names a dependency, not a request. Both pools are taken
+    // when the layer builds, so the route requires no database service.
+    const authenticator = runnerOn<DB, never>(Effect.succeed(api))
+    const ownerQueries = runnerOn<DB, never>(Effect.succeed(owner))
     const check = Effect.all(
       [
-        owner.exec((k) => k.selectNoFrom(sql<number>`1`.as("ok"))),
+        ownerQueries.exec((k) => k.selectNoFrom(sql<number>`1`.as("ok"))),
         authenticator.exec((k) => k.selectNoFrom(sql<number>`1`.as("ok"))),
       ],
       { concurrency: "unbounded" },

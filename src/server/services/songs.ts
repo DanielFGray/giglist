@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Schema as S, Struct } from "effect"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import { Bands } from "./bands"
 import { Song, type SongInsert, type SongUpdate } from "../../api/songs"
 
@@ -30,7 +30,7 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
      * band must not learn the song exists.
      */
     const row = Effect.fnUntraced(function* (id: string) {
-      const found = yield* requestDb.maybe(Song, (k) =>
+      const found = yield* visitorDb.maybe(Song, (k) =>
         k.selectFrom("app_public.songs").selectAll().where("id", "=", id),
       )
       return yield* Effect.fromOption(found, notMember)
@@ -42,7 +42,7 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
 
     const listByBand = Effect.fn("Songs.listByBand")(function* (bandId: string) {
       yield* requireMember(bandId)
-      return yield* requestDb.all(Song, (k) =>
+      return yield* visitorDb.all(Song, (k) =>
         k.selectFrom("app_public.songs").selectAll().where("band_id", "=", bandId),
       )
     })
@@ -50,7 +50,7 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
     const create = Effect.fn("Songs.create")(function* (payload: typeof SongInsert.Type) {
       yield* requireMember(payload.band_id)
       // The column default sets created_by to the caller.
-      return yield* requestDb.one(Song, (k) =>
+      return yield* visitorDb.one(Song, (k) =>
         k
           .insertInto("app_public.songs")
           .values({ ...payload })
@@ -65,7 +65,7 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
       // clause plus the update policy do the scoping. An empty SET is not
       // valid SQL, and an empty payload changes nothing.
       if (Struct.keys(payload).length === 0) return existing
-      return yield* requestDb.one(Song, (k) =>
+      return yield* visitorDb.one(Song, (k) =>
         k.updateTable("app_public.songs").set(payload).where("id", "=", id).returningAll(),
       )
     })
@@ -73,7 +73,7 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
     const remove = Effect.fn("Songs.remove")(function* (id: string) {
       const existing = yield* row(id)
       yield* requireMember(existing.band_id)
-      yield* requestDb.exec((k) => k.deleteFrom("app_public.songs").where("id", "=", id))
+      yield* visitorDb.exec((k) => k.deleteFrom("app_public.songs").where("id", "=", id))
     })
 
     return { byId, listByBand, create, update, remove }

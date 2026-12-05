@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema as S } from "effect"
 import { sql, type Kysely } from "kysely"
-import { requestDb } from "../db"
+import { visitorDb } from "../db"
 import type { DB } from "../../../generated/DB.js"
 import { IdRow } from "../rows"
 import { LiveHub, type Written } from "./liveHub"
@@ -58,7 +58,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
 
     const list = Effect.fn("Gigs.list")(function* (bandId: string) {
       yield* setlists.requireMember(bandId)
-      return yield* requestDb.all(Gig, (k) =>
+      return yield* visitorDb.all(Gig, (k) =>
         selectGigs(k)
           .where("g.band_id", "=", bandId)
           .orderBy(sql`g.gig_date desc nulls last`)
@@ -88,7 +88,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
 
     const create = Effect.fn("Gigs.create")(function* (payload: typeof GigInsert.Type) {
       yield* setlists.requireMember(payload.band_id)
-      const inserted = yield* requestDb.one(IdRow, (k) =>
+      const inserted = yield* visitorDb.one(IdRow, (k) =>
         k.insertInto("app_public.gigs").values(withPoint(payload)).returning("id"),
       )
       return yield* gigOrDie(inserted.id)
@@ -99,7 +99,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
         id,
         Effect.gen(function* () {
           yield* gigOr404(id)
-          yield* requestDb.exec((k) => k.updateTable("app_public.gigs").set(withPoint(payload)).where("id", "=", id))
+          yield* visitorDb.exec((k) => k.updateTable("app_public.gigs").set(withPoint(payload)).where("id", "=", id))
           return yield* gigOrDie(id)
         }),
       )
@@ -110,7 +110,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
         id,
         Effect.gen(function* () {
           yield* gigOr404(id)
-          yield* requestDb.exec((k) => k.deleteFrom("app_public.gigs").where("id", "=", id))
+          yield* visitorDb.exec((k) => k.deleteFrom("app_public.gigs").where("id", "=", id))
         }),
       )
     })
@@ -122,7 +122,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
           yield* lockGig(id)
           const gig = yield* gigOr404(id)
           const forbidden = new GigRefused({ message: "That setlist is not in this band" })
-          const setlist = yield* requestDb.maybe(S.Struct({ band_id: S.String }), (k) =>
+          const setlist = yield* visitorDb.maybe(S.Struct({ band_id: S.String }), (k) =>
             k.selectFrom("app_public.setlists").select("band_id").where("id", "=", payload.setlist_id),
           )
           if (Option.isNone(setlist) || setlist.value.band_id !== gig.band_id) return yield* forbidden
@@ -130,7 +130,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
             return yield* new GigRefused({ message: "This gig already plays that setlist" })
           }
           // A new setlist plays last.
-          const newest = yield* requestDb.maybe(S.Struct({ position_key: S.String }), (k) =>
+          const newest = yield* visitorDb.maybe(S.Struct({ position_key: S.String }), (k) =>
             k
               .selectFrom("app_public.gig_setlists")
               .select("position_key")
@@ -142,7 +142,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
             onNone: () => null,
             onSome: (row) => row.position_key,
           })
-          yield* requestDb.exec((k) =>
+          yield* visitorDb.exec((k) =>
             k.insertInto("app_public.gig_setlists").values({
               band_id: gig.band_id,
               gig_id: id,
@@ -160,7 +160,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
         id,
         Effect.gen(function* () {
           yield* gigOr404(id)
-          yield* requestDb.exec((k) =>
+          yield* visitorDb.exec((k) =>
             k.deleteFrom("app_public.gig_setlists").where("gig_id", "=", id).where("setlist_id", "=", setlistId),
           )
           return yield* gigOrDie(id)
@@ -180,7 +180,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
           }
           const copy = yield* setlists.duplicate({ id: setlistId, band_id: gig.band_id }, name)
           // The copy takes the original's row, and so its place in the gig.
-          yield* requestDb.exec((k) =>
+          yield* visitorDb.exec((k) =>
             k
               .updateTable("app_public.gig_setlists")
               .set({ setlist_id: copy })
@@ -199,7 +199,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
           yield* gigOr404(id)
           // Serialise all moves for one gig before reading neighbour keys.
           yield* lockGig(id)
-          const rows = yield* requestDb.all(S.Struct({ id: S.String, position_key: S.String }), (k) =>
+          const rows = yield* visitorDb.all(S.Struct({ id: S.String, position_key: S.String }), (k) =>
             k
               .selectFrom("app_public.gig_setlists")
               .select(["setlist_id as id", "position_key"])
@@ -220,7 +220,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
             })
           }
           yield* Effect.forEach(writes.value, (write) =>
-            requestDb.exec((k) =>
+            visitorDb.exec((k) =>
               k
                 .updateTable("app_public.gig_setlists")
                 .set({ position_key: write.position_key })
@@ -236,7 +236,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
     /** Every entry of every setlist the gig plays, in playing order, each with its setlist's name. */
     const entries = Effect.fn("Gigs.entries")(function* (id: string) {
       yield* gigOr404(id)
-      return yield* requestDb.all(GigEntry, (k) =>
+      return yield* visitorDb.all(GigEntry, (k) =>
         k
           .selectFrom("app_public.setlist_entries_resolved as r")
           .innerJoin("app_public.gig_setlists as gs", "gs.setlist_id", "r.setlist_id")
@@ -291,14 +291,14 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
 
 /** The ids of the setlists a gig plays. */
 const playedBy = Effect.fnUntraced(function* (gigId: string) {
-  const rows = yield* requestDb.all(S.Struct({ setlist_id: S.String }), (k) =>
+  const rows = yield* visitorDb.all(S.Struct({ setlist_id: S.String }), (k) =>
     k.selectFrom("app_public.gig_setlists").select("setlist_id").where("gig_id", "=", gigId),
   )
   return rows.map((row) => row.setlist_id)
 })
 
 const lockGig = Effect.fnUntraced(function* (gigId: string) {
-  yield* requestDb.exec((k) => k.selectFrom("app_public.gigs").select("id").where("id", "=", gigId).forUpdate())
+  yield* visitorDb.exec((k) => k.selectFrom("app_public.gigs").select("id").where("id", "=", gigId).forUpdate())
 })
 
 /**
@@ -339,7 +339,7 @@ const selectGigs = (k: Kysely<DB>) =>
 
 /** A gig the caller may touch; RLS makes "missing" and "another band's" the same 404. */
 const gigOr404 = Effect.fnUntraced(function* (id: string) {
-  const found = yield* requestDb.maybe(Gig, (k) => selectGigs(k).where("g.id", "=", id))
+  const found = yield* visitorDb.maybe(Gig, (k) => selectGigs(k).where("g.id", "=", id))
   return yield* Effect.fromOption(found, () => new GigMissing({ id, message: "That gig was not found" }))
 })
 
@@ -363,7 +363,7 @@ const location = (table: string) =>
  * one, or null when no gig does.
  */
 const bandPoint = Effect.fnUntraced(function* (bandId: string) {
-  const point = yield* requestDb.maybe(Location, (k) =>
+  const point = yield* visitorDb.maybe(Location, (k) =>
     k
       .selectFrom("app_public.gigs")
       .select(["latitude", "longitude"])
@@ -390,7 +390,7 @@ const BandVenueRow = S.Struct({
  * an address.
  */
 const bandVenues = Effect.fnUntraced(function* (bandId: string, query: string) {
-  return yield* requestDb.all(BandVenueRow, (k) => {
+  return yield* visitorDb.all(BandVenueRow, (k) => {
     const latest = k
       .selectFrom("app_public.gigs")
       .distinctOn(sql`lower(venue)`)
