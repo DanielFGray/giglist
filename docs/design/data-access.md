@@ -8,12 +8,14 @@
 
 ## Database connections
 
-The app opens two pools, and which one a query uses decides whether RLS applies:
+The app uses two pools from `@danielfgray/stompbox/visitor`, and which one a query uses decides whether RLS applies:
 
-- `Db` — `DATABASE_URL`, the table **owner**. PostgreSQL skips RLS policies for the owner, so this pool is only for `app_private` (sessions, user creation) and tooling that must ignore policies.
-- `AuthDb` — `AUTH_DATABASE_URL`, the **authenticator**. Requests run here, wrapped in `withAuthContext`, which sets the visitor role and `my.session_id` in a transaction. The role is transaction-local, so the connection returns to the authenticator when the request ends.
+- `OwnerPool` — `DATABASE_URL`, the table **owner**. PostgreSQL skips RLS policies for the owner, so this pool is only for `app_private` (sessions, user creation) and tooling that must ignore policies. Query it through `ownerDb` in `src/server/db.ts`.
+- `ApiPool` — `AUTH_DATABASE_URL`, the **API login** (the authenticator). Requests run here inside `Visitor.run`, which switches each transaction to the visitor role and sets `my.session_id`. The role is transaction-local, so the connection returns to the API login when the request ends. `Visitor.layer` checks the role contract when the server starts, so a database whose roles are misconfigured does not serve.
 
-A service that reads or writes user data must `yield* RequestDatabase`, which only `withAuthContext` provides; with no request session (the public pages) it runs as an anonymous visitor. Yielding `Db` directly bypasses every policy.
+A service that reads or writes user data uses `visitorDb` in `src/server/db.ts`, which requires `VisitorTransaction`. Only `withAuthContext`, a thin wrapper over `Visitor.run`, provides it per request; with no request session (the public pages) it runs as an anonymous visitor. `ownerDb` has no such guard and bypasses every policy.
+
+`Features` is empty because the app's schema is delivered by graphile-migrate, not by stompbox's delivery runner. The startup check has no feature versions to compare against.
 
 ## Rate limits
 
