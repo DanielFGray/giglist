@@ -15,12 +15,14 @@ The backend follows ~/build/effect-web-template. Before you add or change a
 backend pattern (config, HTTP server, database access, errors, sessions, rate
 limits, Valkey, realtime, worker, tests), read how the template does it and do
 the same. Security code and auth SQL will come from `@danielfgray/stompbox`
-(~/build/stompbox). The app depends on stompbox (v0.4.0) for HTTP failure
+(~/build/stompbox). The app depends on stompbox (v0.6.2) for HTTP failure
 handling, database errors and the visitor-role database access: the generic
 error classes, the failure boundary, `DatabaseError` and `toDatabaseError`,
 `onSqlState`, `errorMessage`, the `OwnerPool` and `ApiPool` connections, the
 database runners and `Visitor.run`. The app's own refusals are tagged classes
-in `src/api/errors.ts`.
+in `src/api/errors.ts`. The visitor role's name is never derived from the
+database or its owner: the server requires `DATABASE_VISITOR`, and the API
+login is identified by privilege, not by name (ADR 0002 in stompbox).
 
 When the template has no pattern for what you need, stop and ask the user
 which way to go: prove the pattern in this app and then port it to the
