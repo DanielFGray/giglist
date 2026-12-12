@@ -222,6 +222,8 @@ test.describe("songs", () => {
     await getPw(page, "song-title").fill("Changed")
     await expect(getPw(page, "edit-unsaved")).toHaveText("Details unsaved")
     await getPw(page, "editor-cancel").click()
+    // The unsaved title asks before it is dropped.
+    await getPw(page, "leave-discard").click()
 
     // Discard drops the unsaved title and leaves the URL in read view.
     await expect(getPw(page, "song-title")).toBeDisabled()

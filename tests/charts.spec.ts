@@ -262,6 +262,48 @@ test.describe("lyrics charts", () => {
     expect(saved.find((chart) => chart.name === "Intro")!.revision_id).toBe(intro.revision_id)
   })
 
+  test("unsaved edits ask before Discard, or a nav link, drops them", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, songId } = await createSong(page)
+    await createChart(page.request, songId)
+    const stored = async () =>
+      ((await (await page.request.get(`/api/charts/song/${songId}`)).json()) as Array<{ source: string }>)[0]!.source
+    const before = await stored()
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    await getPw(page, "chart-edit").click()
+    const duplicate = async () => {
+      await handleOf(getPw(page, "editor-line").first()).click()
+      await getPw(page, "block-duplicate").click()
+      await expect(getPw(page, "chart-unsaved")).toHaveCount(1)
+    }
+    await duplicate()
+
+    // Discard asks first; Keep editing leaves the edits in the editor.
+    await getPw(page, "editor-cancel").click()
+    await expect(getPw(page, "leave-message")).toBeVisible()
+    await getPw(page, "leave-keep").click()
+    await expect(getPw(page, "leave-message")).toHaveCount(0)
+    await expect(getPw(page, "chart-unsaved")).toHaveCount(1)
+    await expect(getPw(page, "chart-editor")).toBeVisible()
+    expect(await stored()).toBe(before)
+
+    // A nav link is held too; Save stores the edits and then goes where the link pointed.
+    await getPw(page, "nav-home").click()
+    await expect(getPw(page, "leave-message")).toBeVisible()
+    await getPw(page, "leave-save").click()
+    await expect(getPw(page, "dashboard")).toBeVisible({ timeout: 10000 })
+    expect((await stored()).match(/Amazing/g)).toHaveLength(2)
+
+    // Discard on a held navigation drops the edits and goes on.
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    await getPw(page, "chart-edit").click()
+    await duplicate()
+    await getPw(page, "nav-home").click()
+    await getPw(page, "leave-discard").click()
+    await expect(getPw(page, "dashboard")).toBeVisible({ timeout: 10000 })
+    expect((await stored()).match(/Amazing/g)).toHaveLength(2)
+  })
+
   test("Write a chart makes an unsaved draft: Discard stores nothing, Save creates it", async ({ page, testing }) => {
     await testing.login()
     const { bandId, songId } = await createSong(page)
@@ -276,6 +318,7 @@ test.describe("lyrics charts", () => {
 
     // Discard drops the draft, and nothing was ever created.
     await getPw(page, "editor-cancel").click()
+    await getPw(page, "leave-discard").click()
     await expect(getPw(page, "chart")).toHaveCount(0)
     expect(await stored()).toHaveLength(0)
 

@@ -1,5 +1,5 @@
-import { useState } from "react"
-import { useRouter } from "@tanstack/react-router"
+import { useCallback, useState } from "react"
+import { useBlocker, useRouter } from "@tanstack/react-router"
 import { useStore } from "@tanstack/react-form"
 import { ToggleButton } from "react-aria-components"
 import { songs, charts, type ChartInfo, type SongInfo, type SongUpdateData } from "~/api/client"
@@ -12,6 +12,7 @@ import { blankName } from "./chart-draft"
 import { SongForm, useSongForm, type SongFormApi } from "./SongForm"
 import { formatDuration } from "./duration"
 import { errorMessage } from "./form"
+import { LeaveDialog } from "./LeaveDialog"
 import { button } from "./ui/button"
 
 /**
@@ -55,37 +56,75 @@ export function SongEditor({
     charts.createLyrics({ song_id: song.id, name: blankName(songCharts), written_key: song.key, pasted: exportChords(source, song.key) }),
   )
   const [detailsError, setDetailsError] = useState<string | null>(null)
-
-  /** Stores the details, when changed, then every changed chart. A chart that fails keeps its draft and its error, and the page stays in edit mode. */
-  const save = async (details: SongUpdateData) => {
-    setDetailsError(null)
-    if (form.state.isDirty) {
-      try {
-        await songs.update(song.id, details)
-      } catch (e) {
-        setDetailsError(errorMessage(e))
-        return
-      }
-      // The saved values become the form's defaults, so the form reads as unchanged.
-      form.reset(form.state.values)
-    }
-    const saved = await drafts.save()
-    await router.invalidate()
-    if (saved) leave()
-  }
-
-  const form = useSongForm(song, save)
-
-  const edit = (chartId: string | null) => {
-    drafts.editing.open(chartId)
-    onEditingChange(true)
-  }
+  /** True while the Discard button's prompt is open. */
+  const [discarding, setDiscarding] = useState(false)
 
   /** Leaves edit mode. The drafts left are dropped; the form keeps what it holds, which after a save is the saved song. */
   const leave = () => {
     drafts.clear()
     setDetailsError(null)
     onEditingChange(false)
+  }
+
+  const form = useSongForm(song, save)
+  // What a navigation or a reload would drop: the details form's edits and every pending chart draft.
+  const detailsDirty = useStore(form.store, (state) => state.isDirty)
+  const unsaved = detailsDirty || drafts.changed > 0
+  const shouldBlock = useCallback(
+    ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) =>
+      unsaved && current.pathname !== next.pathname,
+    [unsaved],
+  )
+  // A search-only change stays on the page (leaving edit mode is one), so only a route change is held.
+  const blocker = useBlocker({ shouldBlockFn: shouldBlock, withResolver: true, enableBeforeUnload: unsaved })
+
+  /**
+   * Stores the details, when changed, then every pending chart. A chart that
+   * fails keeps its draft and its error. True when all of it saved.
+   */
+  async function persist(details: SongUpdateData): Promise<boolean> {
+    setDetailsError(null)
+    if (form.state.isDirty) {
+      try {
+        await songs.update(song.id, details)
+      } catch (e) {
+        setDetailsError(errorMessage(e))
+        return false
+      }
+      // The saved values become the form's defaults, so the form reads as unchanged.
+      form.reset(form.state.values)
+    }
+    const saved = await drafts.save()
+    await router.invalidate()
+    return saved
+  }
+
+  /** The edit bar's Save: stores everything, then leaves edit mode when all of it saved. */
+  async function save(details: SongUpdateData) {
+    if (!(await persist(details))) return
+    // A held navigation goes on to where the player was going; otherwise the page returns to reading.
+    if (blocker.status === "blocked") {
+      drafts.clear()
+      blocker.proceed()
+    } else leave()
+  }
+
+  /** The prompt's Save on a held navigation: a working save lets it go, and a failing one shows its errors. */
+  const saveHeld = async () => {
+    await form.handleSubmit()
+    // Nothing saved (an invalid field, say): the navigation stays held, so let it go and show the error.
+    if (blocker.status === "blocked") blocker.reset()
+  }
+
+  /** The Discard button, once its prompt said to drop the edits. */
+  const discard = () => {
+    form.reset()
+    leave()
+  }
+
+  const edit = (chartId: string | null) => {
+    drafts.editing.open(chartId)
+    onEditingChange(true)
   }
 
   const remove = async () => {
@@ -199,10 +238,30 @@ export function SongEditor({
           canUndo={drafts.canUndo}
           onUndo={drafts.undo}
           onDone={leave}
-          onDiscard={() => {
-            form.reset()
-            leave()
+          onDiscard={() => (unsaved ? setDiscarding(true) : discard())}
+        />
+      )}
+
+      {discarding && (
+        <LeaveDialog
+          message="This song's unsaved changes will be lost."
+          onSave={() => {
+            setDiscarding(false)
+            void form.handleSubmit()
           }}
+          onDiscard={() => {
+            setDiscarding(false)
+            discard()
+          }}
+          onKeep={() => setDiscarding(false)}
+        />
+      )}
+      {blocker.status === "blocked" && (
+        <LeaveDialog
+          message="This page has unsaved changes, which will be lost if you leave."
+          onSave={saveHeld}
+          onDiscard={blocker.proceed}
+          onKeep={blocker.reset}
         />
       )}
     </div>
