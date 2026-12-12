@@ -262,6 +262,36 @@ test.describe("lyrics charts", () => {
     expect(saved.find((chart) => chart.name === "Intro")!.revision_id).toBe(intro.revision_id)
   })
 
+  test("Write a chart makes an unsaved draft: Discard stores nothing, Save creates it", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, songId } = await createSong(page)
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    const stored = async () => (await (await page.request.get(`/api/charts/song/${songId}`)).json()) as Array<unknown>
+    await getPw(page, "song-edit").click()
+
+    // Writing a chart opens its editor without storing a chart.
+    await getPw(page, "chart-blank").click()
+    await expect(getPw(page, "chart-editor")).toBeVisible({ timeout: 10000 })
+    expect(await stored()).toHaveLength(0)
+
+    // Discard drops the draft, and nothing was ever created.
+    await getPw(page, "editor-cancel").click()
+    await expect(getPw(page, "chart")).toHaveCount(0)
+    expect(await stored()).toHaveLength(0)
+
+    // Written again and typed in, Save creates the chart.
+    await getPw(page, "song-edit").click()
+    await getPw(page, "chart-blank").click()
+    await lineAction(getPw(page, "editor-line").last(), "Edit words")
+    await getPw(page, "line-input").fill("Hello darkness")
+    await getPw(page, "line-input").press("Enter")
+    await getPw(page, "editor-save").click()
+    await expect(getPw(page, "chart")).toHaveCount(1, { timeout: 10000 })
+    const saved = await stored()
+    expect(saved).toHaveLength(1)
+    expect((saved[0] as { source: string }).source).toContain("Hello darkness")
+  })
+
   test("deletes a chart", async ({ page, testing }) => {
     await testing.login()
     const { bandId, songId } = await createSong(page)

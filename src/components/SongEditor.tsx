@@ -2,11 +2,13 @@ import { useState } from "react"
 import { useRouter } from "@tanstack/react-router"
 import { useStore } from "@tanstack/react-form"
 import { ToggleButton } from "react-aria-components"
-import { songs, type ChartInfo, type SongInfo, type SongUpdateData } from "~/api/client"
+import { songs, charts, type ChartInfo, type SongInfo, type SongUpdateData } from "~/api/client"
 import { type MusicalKey } from "gigbag.js/charts/key"
+import { exportChords } from "gigbag.js/charts/lyrics"
 import { songFromScore } from "./song-from-score"
 import { SongCharts } from "./SongCharts"
 import { useChartDrafts } from "./use-chart-drafts"
+import { blankName } from "./chart-draft"
 import { SongForm, useSongForm, type SongFormApi } from "./SongForm"
 import { formatDuration } from "./duration"
 import { errorMessage } from "./form"
@@ -48,7 +50,10 @@ export function SongEditor({
   // Wide lets the page use the whole window; `main` in the root layout reads the marker below.
   const [wide, setWide] = useState(false)
 
-  const drafts = useChartDrafts(songCharts)
+  const drafts = useChartDrafts(songCharts, (source) =>
+    // A draft holds a stored chart's form; the create endpoint takes pasted text, so the chart is exported as if copied out.
+    charts.createLyrics({ song_id: song.id, name: blankName(songCharts), written_key: song.key, pasted: exportChords(source, song.key) }),
+  )
   const [detailsError, setDetailsError] = useState<string | null>(null)
 
   /** Stores the details, when changed, then every changed chart. A chart that fails keeps its draft and its error, and the page stays in edit mode. */

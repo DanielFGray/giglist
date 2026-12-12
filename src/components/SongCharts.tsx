@@ -8,8 +8,8 @@ import type { MusicalKey } from "gigbag.js/charts/key"
 import type { ScoreMeta } from "gigbag.js/charts/score-meta"
 import { AddScore } from "./AddScore"
 import { ChartEditor } from "./ChartEditor"
-import { draftChanged, draftDoc, startDraft } from "./chart-draft"
-import type { ChartEditing } from "./use-chart-drafts"
+import { draftDoc, draftPending, startDraft } from "./chart-draft"
+import { NEW_CHART, type ChartEditing } from "./use-chart-drafts"
 import { LyricsChart } from "./LyricsChart"
 import { ChartViewToggle, chartsInView, type ChartView } from "./ChartViewToggle"
 import { CHORD_DIAGRAMS, NUMERAL_DISPLAY, SHOW_CHORDS_ABOVE } from "./chart-view"
@@ -75,25 +75,26 @@ export function SongCharts({
   // With both a chord sheet and a score, the page shows one of them, so a long song is not one long page.
   const [view, setView] = useState<ChartView>("chords")
   const [addingScore, setAddingScore] = useState(false)
-  const [blankError, setBlankError] = useState<string | null>(null)
   const [numeralDisplay, setNumeralDisplay] = useStoredSetting(NUMERAL_DISPLAY)
   const [diagrams, setDiagrams] = useStoredSetting(CHORD_DIAGRAMS)
   const [showChordsAbove, setShowChordsAbove] = useStoredSetting(SHOW_CHORDS_ABOVE)
-  const startBlank = async () => {
-    setBlankError(null)
-    try {
-      const created = await charts.createLyrics({
+  // A new chart is a draft until Save, so it is shown as a card like a saved one, under its draft id.
+  const newDraft = editing?.drafts[NEW_CHART]
+  const draftChart: ChartInfo | null = newDraft
+    ? {
+        id: NEW_CHART,
         song_id: songId,
-        name: blankName(list),
+        kind: "lyrics",
+        name: "New chart",
         written_key: songKey,
-        pasted: BLANK_CHART,
-      })
-      editing?.open(created.id)
-      setView("chords")
-      await onChanged()
-    } catch (e) {
-      setBlankError(errorMessage(e))
-    }
+        revision_id: "",
+        source: serializeDoc(draftDoc(newDraft)),
+        created_at: new Date(),
+      }
+    : null
+  const startBlank = () => {
+    editing?.openNew()
+    setView("chords")
   }
   const keyChoices = keyOptions.map((o) => (o.value === "" ? { value: o.value, label: "As written" } : o))
   const hasLyricsWithKey = list.some((chart) => chart.kind === "lyrics" && chart.written_key)
@@ -149,7 +150,7 @@ export function SongCharts({
       </div>
       {/* Edit mode keeps the toggle too: a score drawn under the chart editor would put a second alphaTab render on the page. */}
       <ChartViewToggle list={list} view={view} onChange={setView} />
-      {list.length === 0 && !adding && !addingScore && (
+      {list.length === 0 && !adding && !addingScore && !newDraft && (
         <p data-pwid="charts-empty" className="text-sm text-zinc-500">
           {editing
             ? `No charts yet. Write one, paste chords over lyrics, read them from a PDF or a photo, or upload a Guitar Pro file${songKey ? `; this song is in ${songKey}` : ""}.`
@@ -171,6 +172,21 @@ export function SongCharts({
           scoreCharts={scoreCharts}
         />
       ))}
+      {editing && draftChart && (
+        <ChartCard
+          key={NEW_CHART}
+          chart={draftChart}
+          editing={editing}
+          onEdit={() => editing.open(NEW_CHART)}
+          shownKey={shownKey}
+          tempo={tempo}
+          onChanged={onChanged}
+          numeralDisplay={numeralDisplay}
+          diagrams={diagrams}
+          showChordsAbove={showChordsAbove}
+          scoreCharts={scoreCharts}
+        />
+      )}
       {!editing ? null : adding ? (
         <AddLyricsChart
           songId={songId}
@@ -196,7 +212,7 @@ export function SongCharts({
           <button
             data-pwid="chart-blank"
             type="button"
-            onClick={() => void startBlank()}
+            onClick={startBlank}
             className="px-4 py-2 rounded-md bg-[var(--color-amber-accent)] text-zinc-950 text-sm font-semibold cursor-pointer"
           >
             Write a chart
@@ -219,17 +235,9 @@ export function SongCharts({
           </button>
         </div>
       )}
-      {blankError && <div data-pwid="chart-blank-error" className="text-sm text-red-400">{blankError}</div>}
     </section>
   )
 }
-
-/** One empty verse: the editor edits lines, so a new chart starts with a line to write on. */
-const BLANK_CHART = "[Verse 1]\n "
-
-/** "Chords", then "Chords 2" and so on, so a song's charts stay tellable apart. */
-const blankName = (list: ReadonlyArray<ChartInfo>): string =>
-  list.some((chart) => chart.name === "Chords") ? `Chords ${list.length + 1}` : "Chords"
 
 function ChartCard({
   chart,
@@ -258,6 +266,7 @@ function ChartCard({
   const [error, setError] = useState<string | null>(null)
   const [annotating, setAnnotating] = useState(false)
   const [copied, setCopied] = useState(false)
+  const isNew = chart.id === NEW_CHART
   const draft = editing?.drafts[chart.id]
   const card = useRef<HTMLElement>(null)
   // On a phone the details form opens above the charts, so a chosen chart's editor would start a screen or more below.
@@ -277,6 +286,11 @@ function ChartCard({
     }
   }
   const remove = async () => {
+    // A new chart exists only as a draft, so discarding it is dropping that draft.
+    if (isNew) {
+      editing?.forget(chart.id)
+      return
+    }
     if (!window.confirm(`Delete the chart "${chart.name}"?`)) return
     setError(null)
     try {
@@ -300,7 +314,7 @@ function ChartCard({
           <span className="ml-2 text-xs text-zinc-500">
             {chart.kind === "score" ? "score" : chart.written_key ? `written in ${chart.written_key}` : "no key set"}
           </span>
-          {draftChanged(draft) && (
+          {draft && draftPending(draft) && (
             <span data-pwid="chart-unsaved" className="ml-2 text-xs text-[var(--color-amber-accent)]">
               unsaved
             </span>
@@ -355,7 +369,7 @@ function ChartCard({
               onClick={remove}
               className="px-3 py-1.5 rounded-md border border-red-500/20 text-xs text-red-400 cursor-pointer"
             >
-              Delete
+              {isNew ? "Discard" : "Delete"}
             </button>
           )}
         </div>
