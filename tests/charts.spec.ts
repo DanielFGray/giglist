@@ -263,6 +263,8 @@ test.describe("lyrics charts", () => {
   })
 
   test("unsaved edits ask before Discard, or a nav link, drops them", async ({ page, testing }) => {
+    // Two full round trips through the song page and a save: long enough to pass the default timeout under a loaded run.
+    test.slow()
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createChart(page.request, songId)
