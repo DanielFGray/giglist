@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { useBlocker } from "@tanstack/react-router"
 import { ToggleButton, ToggleButtonGroup } from "react-aria-components"
 import { cx } from "tailwind-variants/lite"
 import { marks as marksApi, stamps as stampsApi, type ChartInfo, type ChartMarksInfo, type MarkData, type MarkInfo, type StampInfo } from "~/api/client"
@@ -11,6 +12,7 @@ import type { ChordDiagrams } from "./ChordShapes"
 import { ChordStrip } from "./ChordStrip"
 import { LyricsChart } from "./LyricsChart"
 import { errorMessage } from "./form"
+import { LeaveDialog } from "./LeaveDialog"
 import { button } from "./ui/button"
 import { field } from "./ui/field"
 
@@ -91,6 +93,10 @@ export function MarkedChart({
   const inkDraft = useRef<{ markId: string; strokes: Array<Stroke> } | null>(null)
   // Writes run one after another, so a stroke drawn while the last one saves joins it.
   const writes = useRef<Promise<unknown>>(Promise.resolve())
+  // The saves in flight, by mark id ("" for one with no mark yet): a mark draws as busy while its save runs.
+  const [saving, setSaving] = useState<ReadonlyMap<string, number>>(new Map())
+  // The same count, read when a navigation or unload asks, without waiting for a render.
+  const pendingWrites = useRef(0)
 
   const reload = useCallback(async () => {
     try {
@@ -108,13 +114,31 @@ export function MarkedChart({
   }, [reload, chart.revision_id])
 
   const write = useCallback(
-    (action: () => Promise<unknown>) => {
-      const next = writes.current.then(action).then(reload, (e) => setError(errorMessage(e)))
+    (action: () => Promise<unknown>, markId = "") => {
+      pendingWrites.current += 1
+      setSaving((all) => savesOf(all, markId, 1))
+      const next = writes.current
+        .then(action)
+        .then(reload, (e) => setError(errorMessage(e)))
+        .finally(() => {
+          pendingWrites.current -= 1
+          setSaving((all) => savesOf(all, markId, -1))
+        })
       writes.current = next
       return next
     },
     [reload],
   )
+
+  // A save in flight would be lost by a route change or a reload, so both ask first. They read the
+  // count from the ref: the blocker stays registered while saves come and go.
+  const beforeUnload = useCallback(() => pendingWrites.current > 0, [])
+  const shouldBlock = useCallback(
+    ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) =>
+      pendingWrites.current > 0 && current.pathname !== next.pathname,
+    [],
+  )
+  const blocker = useBlocker({ shouldBlockFn: shouldBlock, withResolver: true, enableBeforeUnload: beforeUnload })
 
   const resolved = useMemo(() => {
     const resolve = markResolver(data.revisions)
@@ -257,7 +281,7 @@ export function MarkedChart({
         const corner = { x: origin.x + point.x - start.x, y: origin.y + point.y - start.y }
         placement = placementAt(corner, { x: corner.x + box.w / 2, y: corner.y + box.h / 2 }, mark.scale)
       }
-      if (placement) void write(() => marksApi.update(mark.id, payload(placement, mark.body, mark.visibility)))
+      if (placement) void write(() => marksApi.update(mark.id, payload(placement, mark.body, mark.visibility)), mark.id)
       else void reload()
     }
     root.addEventListener("pointermove", onMove)
@@ -320,11 +344,11 @@ export function MarkedChart({
 
   const toggleShare = () =>
     selected &&
-    void write(() => marksApi.update(selected.id, payload(selected, selected.body, selected.visibility === "band" ? "private" : "band")))
+    void write(() => marksApi.update(selected.id, payload(selected, selected.body, selected.visibility === "band" ? "private" : "band")), selected.id)
 
   const remove = (mark: MarkInfo) => {
     if (selectedId === mark.id) setSelectedId(null)
-    void write(() => marksApi.remove(mark.id))
+    void write(() => marksApi.remove(mark.id), mark.id)
   }
 
   const saveStamp = () =>
@@ -459,6 +483,7 @@ export function MarkedChart({
                 own={mine(mark)}
                 selected={mark.id === selectedId}
                 movable={tool === "move" && mine(mark)}
+                busy={saving.has(mark.id)}
               />
             )
           })}
@@ -488,6 +513,19 @@ export function MarkedChart({
           ))}
         </div>
       )}
+
+      {blocker.status === "blocked" && (
+        <LeaveDialog
+          message="A mark is still saving, and leaving now may lose it."
+          saveLabel="Wait for the save"
+          onSave={async () => {
+            await writes.current
+            blocker.proceed()
+          }}
+          onDiscard={blocker.proceed}
+          onKeep={blocker.reset}
+        />
+      )}
     </div>
   )
 }
@@ -500,6 +538,7 @@ function MarkView({
   own,
   selected,
   movable,
+  busy,
 }: {
   mark: MarkInfo
   state: "kept" | "changed"
@@ -508,6 +547,8 @@ function MarkView({
   own: boolean
   selected: boolean
   movable: boolean
+  /** A save of this mark is in flight. */
+  busy: boolean
 }) {
   return (
     <div
@@ -516,9 +557,10 @@ function MarkView({
       data-kind={mark.body.kind}
       data-state={state}
       data-shared={mark.visibility === "band" ? (own ? "mine" : "theirs") : "private"}
+      aria-busy={busy}
       title={own ? undefined : "Shared by a bandmate"}
       style={{ left: at.x, top: at.y, transform: `scale(${mark.scale})`, transformOrigin: "top left", fontSize: em }}
-      className={`absolute whitespace-pre ${movable ? "pointer-events-auto cursor-move" : ""} ${
+      className={`absolute whitespace-pre transition-opacity ${busy ? "opacity-60" : ""} ${movable ? "pointer-events-auto cursor-move" : ""} ${
         selected ? "outline outline-1 outline-dashed outline-[var(--color-amber-accent)]" : ""
       } ${own ? "text-blue-400" : "text-emerald-400"}`}
     >
@@ -539,6 +581,15 @@ function MarkView({
 
 function summary(body: Body): string {
   return body.kind === "text" ? `text "${body.text}"` : `ink (${body.strokes.length} stroke${body.strokes.length === 1 ? "" : "s"})`
+}
+
+/** One more (or one fewer) save in flight for a mark; the entry goes when its last save lands. */
+function savesOf(all: ReadonlyMap<string, number>, markId: string, delta: 1 | -1): ReadonlyMap<string, number> {
+  const next = new Map(all)
+  const count = (next.get(markId) ?? 0) + delta
+  if (count > 0) next.set(markId, count)
+  else next.delete(markId)
+  return next
 }
 
 type ChartItemBox = { start: number; end: number; box: Box }

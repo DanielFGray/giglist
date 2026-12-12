@@ -221,6 +221,47 @@ test.describe("marks", () => {
     await expect(getPw(page, "mark")).toHaveText(["1 e & a", "1 e & a"])
   })
 
+  test("a moved mark shows its save in progress, and leaving asks first", async ({ page, testing }) => {
+    await testing.login()
+    const { url, bandId, songId } = await createChart(page)
+    await page.goto(url)
+    await expect(getPw(page, "marked-chart")).toBeVisible({ timeout: 10000 })
+    await placeText(page, "1 e & a", "grace")
+    const mark = getPw(page, "mark")
+    await expect(mark).toHaveCount(1, { timeout: 10000 })
+
+    // Hold the move's PUT, so the save stays in flight long enough to see.
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/api/marks/*", async (route) => {
+      if (route.request().method() === "PUT") await held
+      await route.continue()
+    })
+
+    await openTool(page, "move")
+    const from = await center(mark)
+    const to = await center(word(page, "wretch"))
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 6 })
+    await page.mouse.up()
+
+    // The mark is busy until its PUT lands.
+    await expect(mark).toHaveAttribute("aria-busy", "true")
+
+    // Leaving the page asks first; Keep editing stays on it.
+    await getPw(page, "nav-home").click()
+    await expect(getPw(page, "leave-message")).toBeVisible()
+    await getPw(page, "leave-keep").click()
+    await expect(getPw(page, "leave-message")).toHaveCount(0)
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs/${songId}`))
+
+    release()
+    await expect(mark).toHaveAttribute("aria-busy", "false", { timeout: 10000 })
+  })
+
   test("a bandmate sees a mark only while it is shared, and cannot change it", async ({ page, browser, testing }) => {
     await testing.login()
     const { bandId, url, chart } = await createChart(page)
