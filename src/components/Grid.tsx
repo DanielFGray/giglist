@@ -150,8 +150,13 @@ export function Grid<R>({
     if (editing === null && ownsFocus.current) cells.current.get(activeId)?.focus()
   }, [activeId, editing])
 
-  const goTo = (cell: { row: number; col: number }) =>
+  const goTo = (cell: { row: number; col: number }) => {
     setActive({ row: keys[cell.row] ?? NEW, col: columns[cell.col]!.key, index: cell.row })
+    // Focus moves with the state, at once: the focus effect runs after a render,
+    // and a keystroke that arrives in between would land on the cell the state
+    // just left.
+    cells.current.get(cellId(keys[cell.row] ?? NEW, columns[cell.col]!.key))?.focus()
+  }
 
   const rowAt = (key: string) => rows.find((row) => rowKey(row) === key)
 
@@ -263,10 +268,23 @@ export function Grid<R>({
 
   const onKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
     // Keys from an editor or a row button are theirs, not the grid's.
-    if (editing !== null || event.target !== cells.current.get(activeId)) return
-    const intent = navigate(current, event, size)
-    const key = keys[current.row] ?? NEW
-    const column = columns[current.col]!
+    if (editing !== null) return
+    // The key belongs to the cell that holds focus. A click focuses a cell
+    // natively, but the render that moves `active` may not have run yet, so the
+    // state can still name the previous cell — a Delete read from it would
+    // clear the wrong cell, or none. Find the focused cell among the grid's.
+    let focused: { readonly row: string; readonly col: number; readonly index: number } | undefined
+    for (let index = 0; index < keys.length && focused === undefined; index++) {
+      const col = columns.findIndex((column) => cells.current.get(cellId(keys[index]!, column.key)) === event.target)
+      if (col >= 0) focused = { row: keys[index]!, col, index }
+    }
+    if (focused === undefined) return
+    const id = cellId(focused.row, columns[focused.col]!.key)
+    // Bring the state to the focused cell; the focus effect is catching up anyway.
+    if (id !== activeId) setActive({ row: focused.row, col: columns[focused.col]!.key, index: focused.index })
+    const intent = navigate({ row: focused.index, col: focused.col }, event, size)
+    const key = focused.row
+    const column = columns[focused.col]!
     switch (intent.kind) {
       case "none":
         return
