@@ -5,6 +5,11 @@ const path = require("node:path");
 const databaseOwner = process.env.DATABASE_OWNER;
 if (!databaseOwner) throw new Error("DATABASE_OWNER is not set; run `ops dev db up`");
 
+// graphile-migrate runs a command action through the shell. Single quotes keep
+// the whole path literal, so a checkout under a path with $ or a space still
+// names the file.
+const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
+
 module.exports = {
   databaseOwner,
   pgSettings: {
@@ -22,15 +27,14 @@ module.exports = {
   ],
   afterCurrent: [
     // A rebuilt schema gives recreated types and functions new ids, and the
-    // running API keeps prepared statements that name the old ones: every
-    // request that used them answers 500 until the process restarts.
-    // devRestart rewrites the module `bun --watch` reloads, which restarts the
-    // API and the worker it runs. It does nothing for a database the API does
-    // not connect to.
+    // running API keeps prepared statements that name the old ones: the first
+    // request that used one answers 500. devRestart rewrites the module `bun
+    // --watch` reloads, which restarts the API and the worker it runs. It does
+    // nothing for a cluster and database the API does not connect to.
     {
       _: "command",
       shadow: false,
-      command: `bun ${JSON.stringify(path.join(__dirname, "scripts", "devRestart.ts"))}`,
+      command: `bun ${shellQuote(path.join(__dirname, "scripts", "devRestart.ts"))}`,
     },
   ],
 };
