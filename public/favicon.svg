@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Music note: Material Symbols "music_note" glyph (Apache-2.0), scaled 1.1x and centered in the tile; see ATTRIBUTIONS.md -->
+  <rect width="32" height="32" rx="7" fill="#0c0c0e"/>
+  <path fill="#e69a28" transform="translate(2.8 2.8) scale(1.1)" d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+</svg>
