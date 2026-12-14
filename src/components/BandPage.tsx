@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { useWindowLoaded } from "./use-window-loaded"
 import type { PublicBandProfileInfo } from "~/api/client"
 import { bandScope, renderTheme } from "./band-theme"
 import { DEFAULT_THEME } from "./starter-themes"
@@ -14,11 +15,15 @@ import { sanitizeThemeHtml } from "./theme-sanitize"
  * code, read the visitor's GigList session, or collect a password. Links may
  * open a new tab or, when clicked, replace the whole window.
  */
-export function BandPage({ profile, className }: { profile: PublicBandProfileInfo; className?: string }) {
+export function BandPage({ profile, className, preview }: { profile: PublicBandProfileInfo; className?: string; preview?: boolean }) {
   const html = useMemo(
     () => sanitizeThemeHtml(renderTheme(profile.page_theme ?? DEFAULT_THEME, bandScope(profile), profile.page_options)),
     [profile],
   )
+  // A preview is secondary content: mounting it after `load` keeps its
+  // theme's remote fonts from holding the host page's load event open.
+  const loaded = useWindowLoaded()
+  if (preview && !loaded) return <div className={className} />
   return (
     <iframe
       data-pwid="public-band-page"

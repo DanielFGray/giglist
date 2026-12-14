@@ -47,6 +47,8 @@
     "@effect/platform-bun": "^4.2.0",
     "@effect/platform-node": "^4.2.0",
     "@effect/sql-pg": "^4.2.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@tanstack/query-db-collection": "^1.5.1",
     "@tanstack/react-db": "^1.0.0-rc.1.4",
     "@tanstack/react-form": "^1.33.5",

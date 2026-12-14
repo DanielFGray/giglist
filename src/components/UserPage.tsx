@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { useWindowLoaded } from "./use-window-loaded"
 import type { PublicUserProfileInfo } from "~/api/client"
 import { renderTheme, userScope } from "./band-theme"
 import { DEFAULT_USER_THEME } from "./user-theme"
@@ -12,11 +13,15 @@ import { sanitizeThemeHtml } from "./theme-sanitize"
  * frames first, so the user's HTML can style the page and link out but
  * cannot run code or read the visitor's GigList session.
  */
-export function UserPage({ profile, className }: { profile: PublicUserProfileInfo; className?: string }) {
+export function UserPage({ profile, className, preview }: { profile: PublicUserProfileInfo; className?: string; preview?: boolean }) {
   const html = useMemo(
     () => sanitizeThemeHtml(renderTheme(profile.page_theme ?? DEFAULT_USER_THEME, userScope(profile), profile.page_options)),
     [profile],
   )
+  // A preview is secondary content: mounting it after `load` keeps its
+  // theme's remote fonts from holding the host page's load event open.
+  const loaded = useWindowLoaded()
+  if (preview && !loaded) return <div className={className} />
   return (
     <iframe
       data-pwid="public-user-page"
