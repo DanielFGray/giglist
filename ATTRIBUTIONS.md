@@ -27,6 +27,7 @@ The build writes the license text of every npm package in the client bundle to `
 
 ## Research
 
+- **nodemon**: the dev API's crash policy — a process that fails to boot parks and waits for the next file change instead of exiting, so the watcher that reruns it stays alive — is the policy nodemon prints as "app crashed - waiting for file changes before starting" (`src/server/main.ts`). MIT License. <https://nodemon.io/>
 - **OWASP Bot Management and Anti-Automation Cheat Sheet**: the feedback form's spam trap follows the cheat sheet's hidden-field honeypot — a plainly named field (`website`) that sits off the page, is never tabbed to, and is refused server-side when filled (`src/api/feedback.ts`, `src/components/FeedbackDialog.tsx`). <https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html>
 
 ## Libraries with conditions beyond MIT
