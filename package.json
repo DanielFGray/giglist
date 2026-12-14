@@ -6,6 +6,7 @@
   "scripts": {
     "build": "bun run client:build",
     "check:production": "bash scripts/checkProduction.sh",
+    "check:boot-recovery": "bun scripts/checkBootRecovery.ts",
     "client:build": "vite build",
     "server:build": "vite build",
     "db:ensure": "bun scripts/dbEnsure.ts",
