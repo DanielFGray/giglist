@@ -4,28 +4,20 @@ import { test, expect } from "./helpers"
  * index.html declares both icons, so a browser picks the SVG and never
  * blind-requests /favicon.ico; Safari and other fetchers that ignore SVG
  * icons still find a real file at /favicon.ico instead of a 404.
+ *
+ * Headless Chromium fetches no favicon at all, declared or not, so a
+ * request listener cannot discriminate here. The check is instead what the
+ * page serves: every icon link in the HTML must resolve, which fails both
+ * with no links (trunk) and with a link that points at a missing file.
  */
 test.describe("favicon", () => {
-  test("a page load requests no missing favicon", async ({ page }) => {
-    const failed: string[] = []
-    page.on("response", (response) => {
-      if (new URL(response.url()).pathname.startsWith("/favicon") && response.status() >= 400) {
-        failed.push(`${response.status()} ${response.url()}`)
-      }
-    })
-    await page.goto("/login")
-    await expect(page).toHaveURL(/\/login/)
-    expect(failed, failed.join(", ")).toEqual([])
-  })
-
-  test("both icon files resolve and the page declares them", async ({ request }) => {
-    const ico = await request.get("/favicon.ico")
-    expect(ico.ok(), "/favicon.ico").toBe(true)
-    const svg = await request.get("/favicon.svg")
-    expect(svg.ok(), "/favicon.svg").toBe(true)
-
+  test("every icon the page declares resolves", async ({ request }) => {
     const html = await (await request.get("/login")).text()
-    expect(html).toMatch(/<link rel="icon" href="\/favicon\.ico"/)
-    expect(html).toMatch(/<link rel="icon" href="\/favicon\.svg"/)
+    const hrefs = [...html.matchAll(/<link rel="icon" href="([^"]+)"/g)].map((match) => match[1])
+    expect(hrefs, "index.html declares no icon links").toEqual(["/favicon.ico", "/favicon.svg"])
+    for (const href of hrefs) {
+      const response = await request.get(href)
+      expect(response.ok(), `${href}: ${response.status()}`).toBe(true)
+    }
   })
 })
