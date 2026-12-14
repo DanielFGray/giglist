@@ -1,5 +1,12 @@
-/* CSS ignores an @import that follows any other rule, so the fonts come first. */
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap");
+/* CSS ignores an @import that follows any other rule, so the fonts come first.
+   They ship with the app (@fontsource-variable, see ATTRIBUTIONS.md) rather
+   than from a font host, because the page's `load` event waits for a remote
+   stylesheet, and a font host that answers slowly then stalls every page.
+   `standard` keeps DM Sans's optical-size axis, which the Google import asked
+   for; `index.css` would carry the weight axis alone. */
+@import "@fontsource-variable/dm-sans/standard.css";
+@import "@fontsource-variable/dm-sans/standard-italic.css";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss" source("../");
 /* The `base:` variant, from cva (cva.style, MIT): recipe defaults land in
    @layer base at zero specificity, so a call site's plain utility overrides
@@ -13,8 +20,10 @@
 }
 
 @theme {
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* fontsource names a variable family "<Name> Variable", so it can sit beside
+     the static family of the same name. */
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 
   --color-amber-accent: #e69a28;
   --color-amber-accent-dim: #b37a1a;
