@@ -175,6 +175,8 @@ test.describe("performance mode", () => {
   })
 
   test("a song with only a score shows neither chord control", async ({ page, testing }) => {
+    // Login, a gig, a score upload and a 20s wait for the viewer share one 30s budget; a loaded run exhausts it.
+    test.slow()
     await testing.login()
     const { bandId, gigId } = await createGig(page)
     // The first song has no chart; giving it a score makes it score-only.
