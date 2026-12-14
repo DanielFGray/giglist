@@ -20,6 +20,10 @@ The build writes the license text of every npm package in the client bundle to `
 
 - **Gravatar**: a new account's default `avatar_url` is the Gravatar image for its signup email, addressed by the SHA-256 hash of the trimmed, lowercased email per the Gravatar image API (`src/server/gravatar.ts`). <https://docs.gravatar.com/api/avatars/images/>
 
+## Assets
+
+- **Material Symbols "music_note"**: the glyph path in `public/favicon.svg` (and the `.ico` built from it) is Google's Material Symbols music-note icon, scaled onto the app's dark tile. Apache-2.0. <https://fonts.google.com/icons>
+
 ## Fonts
 
 - **Bravura** by Steinberg Media Technologies: the music font that alphaTab serves, and that `src/components/ChordStaff.tsx` draws staff glyphs with. SIL Open Font License 1.1. <https://github.com/steinbergmedia/bravura>. Glyph names follow SMuFL: <https://w3c.github.io/smufl/latest/>
