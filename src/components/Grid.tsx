@@ -111,7 +111,7 @@ export function Grid<R>({
    * clearing it while the typed save is still in flight, leaves the typed
    * value in the row.
    */
-  const saving = useRef(new Map<string, Promise<unknown>>())
+  const saveChain = useRef(new Map<string, Promise<unknown>>())
   const rowKeys = rows.map(rowKey)
   const arrived = (draft: string) => {
     const created = drafts.get(draft)
@@ -214,9 +214,9 @@ export function Grid<R>({
     if (saved && column.edit) {
       const edit = column.edit
       const id = cellId(identity(key), column.key)
-      const prior = saving.current.get(id) ?? Promise.resolve()
+      const prior = saveChain.current.get(id) ?? Promise.resolve()
       const save = prior.catch(() => undefined).then(() => saved.then((target) => edit.save(target, value).then(() => target)))
-      saving.current.set(id, save.catch(() => undefined))
+      saveChain.current.set(id, save.catch(() => undefined))
       showUntil(id, value, shown, save)
     }
     goTo(step(from, direction, size))
