@@ -1,13 +1,14 @@
 import { test, expect, getPw } from "./helpers"
 
 /**
- * A page's `load` event waits for every stylesheet the document pulls in,
- * including one from a host the app does not serve. A font host that answers
- * slowly then makes the whole app slow to load, and the suite's `page.goto`
- * waits on `load` by default, so a slow third party reads as a broken app.
+ * A page's `load` event waits for every stylesheet the document pulls in, and
+ * for every frame in it, including content from a host the app does not serve.
+ * A font host that answers slowly then makes the page slow to load, and the
+ * suite's `page.goto` waits on `load` by default, so a slow third party reads
+ * as a broken app.
  */
 test.describe("page load", () => {
-  test.describe.configure({ timeout: 30000 })
+  test.describe.configure({ timeout: 45000 })
 
   test("settings loads while a third-party font host stalls", async ({
     page,
@@ -15,21 +16,34 @@ test.describe("page load", () => {
   }) => {
     const stalled: string[] = []
     // A handler that neither continues, fulfils nor aborts leaves the request
-    // pending for the life of the page: a font host that never answers.
+    // pending for the life of the page: a font host that never answers. It
+    // covers every frame, including the theme preview.
     await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => {
-      // Only the app's own document counts. A band theme renders in a child
-      // iframe after `load` and may ask Google for its display fonts, which is
-      // the theme's business, not the app's page load.
-      if (route.request().frame() === page.mainFrame()) {
-        stalled.push(route.request().url())
-      }
+      stalled.push(route.request().url())
+    })
+    // Hold one image of the app's own for a few seconds, so `load` cannot fire
+    // until the settings form has fetched its data and mounted the theme
+    // preview frame: the order in which that frame would hold `load` open on a
+    // slow machine.
+    await page.addInitScript(() => {
+      addEventListener("DOMContentLoaded", () => {
+        const held = new Image()
+        held.src = "/held-for-load-test.png"
+        document.body.append(held)
+      })
+    })
+    await page.route("**/held-for-load-test.png", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 6000))
+      await route.abort()
     })
 
     await testing.login({ username: "test_load_fonts" })
-    await page.goto("/settings", { waitUntil: "load", timeout: 5000 })
+    // The stall never ends, so any finite budget proves the point; a generous
+    // one keeps a slow host from failing the test for the wrong reason.
+    await page.goto("/settings", { waitUntil: "load", timeout: 20000 }).catch((error) => {
+      throw new Error(`load waited on third-party requests: ${stalled.join(", ") || "(none seen)"}\n${error}`)
+    })
     await expect(getPw(page, "settings-page")).toBeVisible({ timeout: 5000 })
-
-    expect(stalled).toEqual([])
   })
 
   test("loads both text fonts from faces the app ships", async ({
@@ -55,7 +69,8 @@ test.describe("page load", () => {
     })
 
     // Each family is split into unicode-range subsets; every one is served.
-    expect(loaded.sans).toContain("loaded")
-    expect(loaded.mono).toContain("loaded")
+    expect(loaded.sans.length).toBeGreaterThan(0)
+    expect(loaded.mono.length).toBeGreaterThan(0)
+    expect([...loaded.sans, ...loaded.mono].filter((status) => status !== "loaded")).toEqual([])
   })
 })

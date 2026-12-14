@@ -317,6 +317,7 @@ function PublicPageSettings({
         <form.Subscribe selector={(state) => state.values}>
           {(values) => (
             <BandPage
+              preview
               className="h-[34rem] rounded-md border border-[var(--color-border-subtle)]"
               profile={{
                 slug: band.slug,
