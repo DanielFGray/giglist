@@ -28,7 +28,7 @@ The build writes the license text of every npm package in the client bundle to `
 
 - **Bravura** by Steinberg Media Technologies: the music font that alphaTab serves, and that `src/components/ChordStaff.tsx` draws staff glyphs with. SIL Open Font License 1.1. <https://github.com/steinbergmedia/bravura>. Glyph names follow SMuFL: <https://w3c.github.io/smufl/latest/>
 - **DM Sans** and **JetBrains Mono**: the app's own text fonts, packaged by Fontsource (`@fontsource-variable/dm-sans`, `@fontsource-variable/jetbrains-mono`) and served from the app's origin, so a page load never waits on a font host. SIL Open Font License 1.1, which the Fontsource packages carry too. <https://fontsource.org/fonts/dm-sans>, <https://fontsource.org/fonts/jetbrains-mono>
-- **DM Sans**, **Anton** and **Special Elite**: the band themes in `src/components/themes/` are documents of their own, and load these display fonts from Google Fonts. SIL Open Font License 1.1. <https://fonts.google.com/specimen/Anton>, <https://fonts.google.com/specimen/Special+Elite>
+- **DM Sans**, **Anton** and **Special Elite**: the profile and band theme documents (`src/components/user-theme.html`, `src/components/themes/`) are documents of their own and load these fonts from Google Fonts, which is why the CSP names those hosts. SIL Open Font License 1.1. <https://fonts.google.com/specimen/Anton>, <https://fonts.google.com/specimen/Special+Elite>
 
 ## Research
 
