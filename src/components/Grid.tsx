@@ -104,6 +104,14 @@ export function Grid<R>({
   const creating = useRef(new Map<string, Promise<R>>())
   const draftCount = useRef(0)
   const saveCount = useRef(0)
+  /**
+   * One save at a time per cell: the edits a person makes in order must reach
+   * the server in that order. Two saves of one cell run on the server at once
+   * otherwise, and the earlier one can commit last — typing an override, then
+   * clearing it while the typed save is still in flight, leaves the typed
+   * value in the row.
+   */
+  const saveChain = useRef(new Map<string, Promise<unknown>>())
   const rowKeys = rows.map(rowKey)
   const arrived = (draft: string) => {
     const created = drafts.get(draft)
@@ -200,12 +208,11 @@ export function Grid<R>({
     const saved = row !== undefined ? Promise.resolve(row) : creating.current.get(key)
     if (saved && column.edit) {
       const edit = column.edit
-      showUntil(
-        cellId(identity(key), column.key),
-        value,
-        shown,
-        saved.then((target) => edit.save(target, value).then(() => target)),
-      )
+      const id = cellId(identity(key), column.key)
+      const prior = saveChain.current.get(id) ?? Promise.resolve()
+      const save = prior.catch(() => undefined).then(() => saved.then((target) => edit.save(target, value).then(() => target)))
+      saveChain.current.set(id, save.catch(() => undefined))
+      showUntil(id, value, shown, save)
     }
     goTo(step(from, direction, size))
   }

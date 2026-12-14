@@ -101,6 +101,54 @@ test.describe("setlists", () => {
     await expect(column(page, "title")).toHaveText(["Alpha"], { timeout: 10000 })
   })
 
+  test("a cell cleared right after typing keeps the clear, even when the saves race", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("setlist-race"))
+    await createSong(page, bandId, "Alpha", { tempo_bpm: 120 })
+
+    // A slow API, shaped as the parallel suite's traces show it: the typed
+    // tempo save crawls, the clear save behind it crawls less, and every
+    // reload read crawls most, so a reload issued after the clear reads the
+    // row only once the typed write has landed. The saves of one cell must
+    // still land in the order they were made, or the clear is undone.
+    await page.route("**/api/**", async (route) => {
+      const request = route.request()
+      const delay = request.method() === "GET"
+        ? 1000
+        : request.method() === "PUT" && /\/api\/setlists\/[^/]+\/entries\/[^/]+$/.test(request.url())
+          ? (await request.postDataJSON()).tempo_override === null ? 100 : 800
+          : 0
+      if (delay === 0) return route.continue()
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      await route.continue()
+    })
+    test.setTimeout(120000)
+
+    await page.goto(`/band/${bandId}/setlists`)
+    await getPw(page, "setlist-form-name").fill("Race")
+    await getPw(page, "setlist-form-submit").click()
+    await expect(getPw(page, "setlist-label")).toHaveValue("Race", { timeout: 30000 })
+    await getPw(page, "grid-new-row").locator('[data-pwid="cell-title"]').click()
+    await page.keyboard.type("al")
+    await expect(getPw(page, "grid-choice")).toHaveText([/^Alpha/], { timeout: 30000 })
+    await page.keyboard.press("Enter")
+    await expect(column(page, "title")).toHaveText(["Alpha"], { timeout: 30000 })
+
+    // The override: Alpha in Am at 95 for this list.
+    await column(page, "artist").first().click()
+    await page.keyboard.press("ArrowRight")
+    await page.keyboard.type("Am")
+    await page.keyboard.press("Tab")
+    await page.keyboard.type("95")
+    await page.keyboard.press("Enter")
+    await expect(column(page, "tempo").first()).toHaveText("95", { timeout: 30000 })
+
+    // Clear it at once: the click and the keypress with nothing in between.
+    await column(page, "tempo").first().click()
+    await page.keyboard.press("Delete")
+    await expect(column(page, "tempo").first()).toHaveText("120", { timeout: 30000 })
+  })
+
   test("renames a setlist, sets its status, copies it and deletes it", async ({ page, testing }) => {
     await testing.login()
     const bandId = await createBand(page, testSlug("setlist-copy"))
