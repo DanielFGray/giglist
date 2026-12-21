@@ -80,7 +80,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-generator": "1.168.0",
     "@tanstack/router-plugin": "^1.169.0",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "1.5.0",
     "@types/html-to-text": "^9.0.4",
     "@types/lodash.template": "^4.5.3",
     "@types/mjml": "^5.4.2",
