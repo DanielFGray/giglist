@@ -4,13 +4,7 @@ import { startPageViews, type PageViews } from "@danielfgray/stompbox/pageviews/
 import { PAGE_VIEW_PATH } from "~/api/pageViews"
 
 /**
- * Reports each page the visitor views to the stompbox page-view beacon. The reported
- * path is the leaf route's pattern, with `:name` for each parameter, so a band,
- * song or chart name never reaches the log.
- *
- * The tracker reads a same-site referrer's raw path on its own and takes no
- * option to change that, so `patches/` drops it. Keep that patch when upgrading
- * stompbox, until its client stops reading the path.
+ * Give stompbox only the route pattern. Raw URLs can contain band and user names.
  */
 export function usePageViews() {
   const pattern = useMatches({
@@ -38,7 +32,6 @@ export function usePageViews() {
   }, [])
 }
 
-/** Turns a router path such as `/band/$bandId/songs/$songId` into `/band/:bandId/songs/:songId`. */
 export function routePattern(fullPath: string) {
   return fullPath.replace(/\$(\w+)/g, ":$1")
 }

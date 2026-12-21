@@ -27,6 +27,6 @@ An endpoint is limited when its contract adds `RateLimitMiddleware`, before `Ses
 
 ## Page views
 
-The API accepts beacons at `/api/page-view` (stompbox `pageViewRoute`) and logs one `page_view` record for each human page view. The route takes no session and has no rate limit. The root route reports the leaf route's pattern, such as `/band/:bandId`, never the URL.
+Visitors can view public pages without signing in, so page views require no session. The beacon has no rate limit. It reports route patterns such as `/band/:bandId` to keep names and identifiers out of the log.
 
-stompbox's client also reads a same-site referrer's raw path. The patch in `patches/` drops it; carry the patch forward on a stompbox upgrade until the client stops reading that path. `tests/pageViews.spec.ts` checks it.
+On a full page load, stompbox reads the previous URL from the browser. A same-site URL can contain a username or band name. Keep the stompbox patch until the client drops that path.
