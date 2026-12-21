@@ -30,6 +30,20 @@ already records the migration as committed.
 Configuration is in `cartridge.json`: plain values under `environment`, and database,
 Valkey and OpenBao secrets under `secrets`. Set a new OpenBao key with `ops secret set <key>`.
 
+## Cutover of the static route (once)
+
+Before the release that routes the whole host, the host had a static route on atheist in
+`~/build/homelab-site/routes/sites.toml`: the `giglist-dfg-rocks` router and its
+`giglist-dfg-rocks-security` middleware. Remove that route once, in the same release window:
+
+1. Delete the `giglist-dfg-rocks` router and the `giglist-dfg-rocks-security` middleware from
+   `routes/sites.toml`, and commit `homelab-site`.
+2. Run `ops rebuild atheist` (needs sudo).
+3. Run `bash scripts/checkProduction.sh https://giglist.dfg.rocks`.
+
+Nothing else serves the host's pages after this step. The release folders under
+`/srv/www/giglist.dfg.rocks/` are no longer used and may be pruned.
+
 ## Database migrations
 
 Production applies only `migrations/committed/`. Commit the work in `migrations/current/`
@@ -53,7 +67,8 @@ The image's `dist/` is the browser app built from the same commit. The API proce
 
 - A path with a file under `dist/` gets that file. `/` and any other path a browser requests as
   HTML get `index.html`, so the client router can take the path.
-- A missing file, a missing `/assets/` file or an `/api` path gets 404.
+- A missing file, a missing `/assets/` file, a path whose last segment has an extension, or an
+  `/api` path gets 404.
 - Files under `/assets/` are hashed and cached for a year. `index.html` and the other files are
   revalidated on every request.
 
@@ -61,16 +76,15 @@ The server reads `dist/index.html` when it starts, and stops if the build is mis
 
 ## Security headers
 
-The five headers are one copy, the `responseHeaders` on the route in `cartridge.json`. The
-route covers the whole host, so the pages and the API send the same headers: HSTS for one year,
-`nosniff`, a strict referrer policy, a Permissions Policy that turns off camera, microphone,
-geolocation and payment, and a Content Security Policy. The policy allows the app's scripts and
-same-origin API, inline theme styles, HTTPS images, alphaTab's workers and sound fonts, and the
-YouTube, Spotify, Vimeo, TikTok and Instagram player frames. It also limits parent frames to the
-same origin and blocks plugins.
+`cartridge.json` is the one copy of the response headers: the `responseHeaders` of the public
+route. `scripts/checkProduction.sh` reads them from there, so they are not repeated here.
 
 `script-src` names the hash of the inline script in `index.html`. A change to that script needs a
-new hash in `cartridge.json`. `src/server/csp.test.ts` fails when they differ.
+new hash in `cartridge.json`. `src/server/csp.test.ts` checks the hash against the built
+`dist/index.html`, which `scripts/verify` builds first.
+
+The staged copy's tailnet route carries no response headers, so header verification applies to
+the public host only.
 
 ## Email
 
@@ -83,11 +97,27 @@ for Email Sending and give the token `Email Sending: Edit`
 ([Cloudflare's SMTP setup](https://developers.cloudflare.com/email-service/get-started/send-emails/)).
 For SES, the worker uses the AWS SDK credential chain and `AWS_REGION`.
 
-`VITE_ROOT_URL` is the public origin in email links. The cartridge sets it to the production host
-on every stage, so a staged copy's links name the production host. The cartridge cannot name a
-staged URL yet; roamancer has the gap on file. The browser calls the API on its own origin. `worker/worker.ts` provides the `Mailer`
-layer once. A provider failure rejects the job, so Graphile Worker retries it. Run the
-worker's tests with `bun run test:unit`.
+`VITE_ROOT_URL` is the public origin in email links. The cartridge sets it to
+`https://giglist.dfg.rocks`. Roamancer's staged copy rewrites that entry: a root URL that names
+the live host becomes a route to the staged job (`giglist-api-staged`), and Compose resolves it to
+the staged tailnet URL. So a staged copy's links name the staged URL, and the live copy's links name
+the public host. The browser calls the API on its own origin.
+
+`worker/worker.ts` provides the `Mailer` layer once. A provider failure rejects the job, so
+Graphile Worker retries it. Run the worker's tests with `bun run test:unit`.
+
+### Check the staged email links
+
+Run these on the staged copy, reached over the tailnet, after a push to `develop` deploys it:
+
+1. Check the staged app: `bash scripts/checkProduction.sh --skip-headers <staged-url>`.
+2. Sign out, and request a password reset for a test account you own. Read the link from the
+   message. Its host must be the staged URL. Open it: the reset page renders, and does not answer 404.
+3. For a test account that has not verified its address, request the verification email. Read
+   the link from the message. Its host must be the staged URL. Open it: the verify-email page
+   renders.
+
+Neither link is checked by the script; both are checks by hand.
 
 ## Rate limits
 
@@ -109,13 +139,15 @@ giglist from it.
 bun run check:production https://giglist.dfg.rocks
 ```
 
-The check reads only. It probes the API as a signed-out visitor (`/api/auth/me`), the five headers, the page and
-its script, alphaTab's files, and 404s for the testing API, unknown `/api` paths and missing assets. It changes
-no account and sends no mail.
+The check reads only. It probes the API as a signed-out visitor (`/api/auth/me`), the response
+headers in `cartridge.json`, the page and its script, alphaTab's files, and 404s for the testing
+API, unknown `/api` paths and missing assets. It changes no account and sends no mail. Pass
+`--skip-headers` to check the staged copy.
 
 `GET /healthz` is the platform's health check (`healthCheck` in `cartridge.json`). Traefik routes
-the whole host to the API, so the same path answers at the public address too. It returns 200 `{status, commit}` only when
-both database connections can run a query and the worker runs, and 503 with `failed` naming
-`database` or `worker` after a failed query, a two-second timeout, or a stopped worker. `commit`
-is the commit the deploy runs, which the platform sets as `GIT_COMMIT`, or `unknown` when it
-is unset. The API sends traces and logs over OTLP to OpenObserve. Nothing alerts on a 503 or a failed job yet.
+the whole host to the API, so the same path answers at the public address too. It returns 200
+`{status, commit}` only when both database connections can run a query and the worker runs, and
+503 with `failed` naming `database` or `worker` after a failed query, a two-second timeout, or a
+stopped worker. `commit` is the commit the deploy runs, which the platform sets as `GIT_COMMIT`,
+or `unknown` when it is unset. The API sends traces and logs over OTLP to OpenObserve. Nothing
+alerts on a 503 or a failed job yet.
