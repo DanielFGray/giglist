@@ -95,8 +95,9 @@ export const BuiltPagesLive = Layer.unwrap(
 )
 
 /**
- * Server-side tracing covers the API. A page load fetches a dozen bundles, and their spans would
- * bury the API spans.
+ * Server-side tracing covers the `/api` paths only, in every mode. A page load fetches a dozen
+ * bundles and the platform probes `/healthz` every few seconds; their spans would bury the API
+ * spans.
  */
 export const PagesUntraced = Layer.succeed(
   HttpMiddleware.TracerDisabledWhen,

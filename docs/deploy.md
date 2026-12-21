@@ -34,12 +34,21 @@ Valkey and OpenBao secrets under `secrets`. Set a new OpenBao key with `ops secr
 
 Before the release that routes the whole host, the host had a static route on atheist in
 `~/build/homelab-site/routes/sites.toml`: the `giglist-dfg-rocks` router and its
-`giglist-dfg-rocks-security` middleware. Remove that route once, in the same release window:
+`giglist-dfg-rocks-release` and `giglist-dfg-rocks-security` middlewares. Remove that route once,
+at the release.
 
-1. Delete the `giglist-dfg-rocks` router and the `giglist-dfg-rocks-security` middleware from
-   `routes/sites.toml`, and commit `homelab-site`.
-2. Run `ops rebuild atheist` (needs sudo).
-3. Run `bash scripts/checkProduction.sh https://giglist.dfg.rocks`.
+While both routes exist, Traefik holds two routers with the same rule, the host alone, and neither
+sets a priority, so which one answers a request is not defined: an `/api` request can reach the
+file server, and a page can come from the old release folder. Keep that time short:
+
+1. Delete the `giglist-dfg-rocks` router and its two middlewares from `routes/sites.toml`, and
+   commit `homelab-site`. Do not rebuild yet.
+2. Release (see above), and wait until the new `giglist-api` deployment is healthy.
+3. Run `ops rebuild atheist` (needs sudo).
+4. Run `bash scripts/checkProduction.sh https://giglist.dfg.rocks`.
+
+A rebuild before the release has the other cost: no route serves the pages until the release is
+live.
 
 Nothing else serves the host's pages after this step. The release folders under
 `/srv/www/giglist.dfg.rocks/` are no longer used and may be pruned.
