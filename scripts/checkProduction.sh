@@ -44,8 +44,9 @@ expect_status 404 POST /api/testing/login
 expect_status 404 GET /api/does-not-exist
 expect_status 404 POST /api/does-not-exist
 
-# The static host answers an unknown path with the app page only when the request accepts HTML,
-# as a browser does; a missing script or image still gets 404.
+# The API serves the app page for an unknown path only when the request accepts HTML, as a browser
+# does; a missing script or image, and an unknown /api path, still get 404.
+expect_status 404 GET /api/does-not-exist text/html
 expect_status 200 GET /login text/html
 expect_headers
 rg --quiet 'text/html' "$scratch/headers"

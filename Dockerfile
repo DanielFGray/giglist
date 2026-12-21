@@ -32,7 +32,7 @@ COPY worker ./worker
 COPY migrations ./migrations
 COPY .gmrc.cjs ./
 
-# The browser assets, for the static host that serves dist/
+# The browser assets. The API process serves them from dist/ (src/server/pages.ts).
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000

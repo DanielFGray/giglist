@@ -1,22 +1,18 @@
 # Deploy GigList
 
 GigList runs on the homelab cluster that `~/build/server-ansible` manages, at
-<https://giglist.dfg.rocks>. Traefik is the public edge, and it splits each request by path:
-
-- `/api` goes to the `giglist-api` Nomad job, which `cartridge.json` declares. The same
-  process runs the graphile-worker runner, and `/healthz` reports it.
-- Every other path goes to the static-sites Caddy on atheist, which serves a release folder
-  of `dist/`.
-
-The two halves are released separately, so release both from the same commit. A page
-build that is older or newer than the API can call endpoints that the API does not have.
+<https://giglist.dfg.rocks>. Traefik is the public edge, and `cartridge.json` routes the whole
+host to the `giglist-api` Nomad job. That one process serves the API, `/healthz`, the graphile-worker
+runner, and the built browser app from `dist/` (`src/server/pages.ts`). Only `NODE_ENV=production`
+serves the app; development serves it from Vite.
 
 Live setlist events stay in one API process's memory (`services/liveHub.ts`), so keep
 `giglist-api` at one instance.
 
-## Release the API
+## Release
 
-A push to `main` on `cynic` is the release. From a clean checkout of `main` (a git
+A push to `main` on `cynic` is the release. The image carries the API and the built pages,
+so one release ships both from one commit. From a clean checkout of `main` (a git
 worktree works; it needs this checkout's `.env` and an installed `node_modules`):
 
 ```sh
@@ -51,44 +47,30 @@ Production's migration record is built only by the migrate task, from the commit
 Never run `db:init`, `db:setup`, `db:reset` or `db:latest` against production. They
 drop databases, roles and schemas.
 
-## Publish the pages
+## Pages
 
-A page release is a folder under `/srv/www/giglist.dfg.rocks/` on atheist. It is never
-changed after it is written. The router `giglist-dfg-rocks` in
-`~/build/homelab-site/routes/sites.toml` names the live folder in `X-Site-Release`.
+The image's `dist/` is the browser app built from the same commit. The API process serves it:
 
-Release the pages from the same commit as the API:
+- A path with a file under `dist/` gets that file. `/` and any other path a browser requests as
+  HTML get `index.html`, so the client router can take the path.
+- A missing file, a missing `/assets/` file or an `/api` path gets 404.
+- Files under `/assets/` are hashed and cached for a year. `index.html` and the other files are
+  revalidated on every request.
 
-1. `bash scripts/releasePages.sh [commit]` (default `HEAD`). It builds `dist/` in a temporary
-   worktree and writes `__spa-fallback.html`, the route's `X-Site-Fallback`, as a copy of
-   `index.html`. It refuses when the CSP `script-src` in `sites.toml` does not name the hash of
-   the build's inline script. It copies the build to
-   `/srv/www/giglist.dfg.rocks/<date>-<short commit>/`, or reuses a folder for that commit
-   only when it is identical to the build. It then sets `X-Site-Release` and commits
-   `homelab-site` with a pathspec.
-2. Run `ops rebuild atheist` (needs sudo).
-3. Run `bash scripts/checkProduction.sh https://giglist.dfg.rocks`.
-
-To roll back, point `X-Site-Release` at the previous folder and rebuild. The route's
-`X-Site-Fallback` sends the app page for a path that has no file, but only to a request
-that accepts HTML. A missing script or image still gets 404.
-
-The `Containerfile` is not used by the release. Its base image, `localhost/bun-base:1`, is on
-no host, so it cannot build; `scripts/releasePages.sh` runs the same two build steps itself.
-`server-ansible/nixos/atheist/static-sites-operations.md` describes the file server.
+The server reads `dist/index.html` when it starts, and stops if the build is missing.
 
 ## Security headers
 
-Both halves send the same five headers: HSTS for one year, `nosniff`, a strict referrer
-policy, a Permissions Policy that turns off camera, microphone, geolocation and payment, and a
-Content Security Policy. The policy allows the app's scripts and same-origin API, inline
-theme styles, HTTPS images, alphaTab's workers and sound fonts, and the YouTube, Spotify,
-Vimeo, TikTok and Instagram player frames. It also limits parent frames to the same origin
-and blocks plugins.
+The five headers are one copy, the `responseHeaders` on the route in `cartridge.json`. The
+route covers the whole host, so the pages and the API send the same headers: HSTS for one year,
+`nosniff`, a strict referrer policy, a Permissions Policy that turns off camera, microphone,
+geolocation and payment, and a Content Security Policy. The policy allows the app's scripts and
+same-origin API, inline theme styles, HTTPS images, alphaTab's workers and sound fonts, and the
+YouTube, Spotify, Vimeo, TikTok and Instagram player frames. It also limits parent frames to the
+same origin and blocks plugins.
 
-The API's copy is `responseHeaders` on its route in `cartridge.json`. The pages' copy is a
-headers middleware on the site route. `script-src` names the hash of the inline script in
-`index.html`, so a change to that script needs a new hash in both places.
+`script-src` names the hash of the inline script in `index.html`. A change to that script needs a
+new hash in `cartridge.json`. `src/server/csp.test.ts` fails when they differ.
 
 ## Email
 
@@ -101,8 +83,9 @@ for Email Sending and give the token `Email Sending: Edit`
 ([Cloudflare's SMTP setup](https://developers.cloudflare.com/email-service/get-started/send-emails/)).
 For SES, the worker uses the AWS SDK credential chain and `AWS_REGION`.
 
-`VITE_ROOT_URL` is the public origin in email links. The browser calls the API on its own
-origin, so the page build needs no domain setting. `worker/worker.ts` provides the `Mailer`
+`VITE_ROOT_URL` is the public origin in email links. The cartridge sets it to the production host
+on every stage, so a staged copy's links name the production host. The cartridge cannot name a
+staged URL yet; roamancer has the gap on file. The browser calls the API on its own origin. `worker/worker.ts` provides the `Mailer`
 layer once. A provider failure rejects the job, so Graphile Worker retries it. Run the
 worker's tests with `bun run test:unit`.
 
@@ -127,11 +110,11 @@ bun run check:production https://giglist.dfg.rocks
 ```
 
 The check reads only. It probes the API as a signed-out visitor (`/api/auth/me`), the five headers, the page and
-its script, alphaTab's files, and 404s for the testing API and missing assets. It changes
+its script, alphaTab's files, and 404s for the testing API, unknown `/api` paths and missing assets. It changes
 no account and sends no mail.
 
-`GET /healthz` is the platform's health check (`healthCheck` in `cartridge.json`); Traefik routes
-only `/api`, so the release check cannot reach it. It returns 200 `{status, commit}` only when
+`GET /healthz` is the platform's health check (`healthCheck` in `cartridge.json`). Traefik routes
+the whole host to the API, so the same path answers at the public address too. It returns 200 `{status, commit}` only when
 both database connections can run a query and the worker runs, and 503 with `failed` naming
 `database` or `worker` after a failed query, a two-second timeout, or a stopped worker. `commit`
 is the commit the deploy runs, which the platform sets as `GIT_COMMIT`, or `unknown` when it
