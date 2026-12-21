@@ -36,6 +36,7 @@ import { toHttpError } from "./dbErrors"
 import { HealthLive } from "./httpapi/health"
 import { RequestSpanHeaders, TracingLayer } from "./tracing"
 import { nodeEnv } from "./config"
+import { BuiltPagesLive, DistRoot, PagesUntraced } from "./pages"
 import { RateLimiterValkey } from "./services/rateLimiter"
 import { Worker } from "../../worker/worker"
 
@@ -114,15 +115,28 @@ export const AppLayer = Layer.mergeAll(
 export const HttpApiLive = Layer.mergeAll(ApiLive, TestingLive, pageViewRoute(PAGE_VIEW_PATH)).pipe(Layer.provideMerge(AppLayer))
 
 /**
- * The server process: it serves the API and `/healthz`, and runs the
+ * In production the API's port also serves the built browser app from `dist/`, so one origin
+ * carries both. Development serves the pages from Vite, and tests need none.
+ */
+const PagesLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const mode = yield* nodeEnv
+    if (mode !== "production") return Layer.empty
+    return BuiltPagesLive.pipe(Layer.provide(DistRoot.layer))
+  }),
+)
+
+/**
+ * The server process: it serves the API, `/healthz` and, in production, the built pages, and runs the
  * graphile-worker runner. Route handlers take their services per request, so
  * AppLayer is provided to the served layer as well; both uses share one
  * instance. The entry point provides the HTTP server and the Valkey client.
  */
 export const ServerLive = HttpRouter.serve(
   // `/healthz` probes the database pools that HttpApiLive opens.
-  HealthLive.pipe(Layer.provideMerge(HttpApiLive)),
+  Layer.mergeAll(HealthLive, PagesLive).pipe(Layer.provideMerge(HttpApiLive)),
 ).pipe(
+  Layer.provide(PagesUntraced),
   // Each layer is built before the ones above it and released after them, so
   // the runner stops after the server and before the pools, the exporters and
   // the limiter its jobs use.

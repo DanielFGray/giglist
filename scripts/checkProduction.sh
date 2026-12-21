@@ -1,8 +1,23 @@
 #!/usr/bin/env bash
+# Checks a deployed copy of the whole app: the API, the pages, the assets and the 404s.
+#
+#   bash scripts/checkProduction.sh [--skip-headers] <base-url>
+#
+# Response headers are checked against the route's responseHeaders in cartridge.json. Only the
+# public route sends them: the staged copy's tailnet route sends none, so check it with
+# --skip-headers.
 set -euo pipefail
 
-base=${1:?Usage: bash scripts/checkProduction.sh https://your-domain}
+usage='Usage: bash scripts/checkProduction.sh [--skip-headers] https://your-domain'
+skip_headers=0
+if [[ ${1:-} == --skip-headers ]]; then
+  skip_headers=1
+  shift
+fi
+base=${1:?$usage}
 base=${base%/}
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -19,19 +34,14 @@ expect_status() {
 }
 
 expect_headers() {
+  [[ $skip_headers == 1 ]] && return 0
   local expected
-  for expected in \
-    'Strict-Transport-Security: max-age=31536000' \
-    'X-Content-Type-Options: nosniff' \
-    'Referrer-Policy: strict-origin-when-cross-origin' \
-    'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()' \
-    "Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-6iG6gjRLt1RJOrZKCJT5mXW5bMDTD/CnFfjQN1bpmpU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.googleapis.com https://fonts.gstatic.com; media-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self'; frame-src https://www.youtube-nocookie.com https://open.spotify.com https://player.vimeo.com https://www.tiktok.com https://www.instagram.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
-  do
+  while IFS= read -r expected; do
     if ! rg --ignore-case --fixed-strings --quiet "$expected" "$scratch/headers"; then
       echo "missing response header: $expected" >&2
       exit 1
     fi
-  done
+  done < <(jq -r '.services[0].routes[0].responseHeaders[] | "\(.name): \(.value)"' "$root/cartridge.json")
 }
 
 expect_status 200 GET /api/auth/me
@@ -44,8 +54,9 @@ expect_status 404 POST /api/testing/login
 expect_status 404 GET /api/does-not-exist
 expect_status 404 POST /api/does-not-exist
 
-# The static host answers an unknown path with the app page only when the request accepts HTML,
-# as a browser does; a missing script or image still gets 404.
+# The API serves the app page for an unknown path only when the request accepts HTML, as a browser
+# does; a missing script or image, and an unknown /api path, still get 404.
+expect_status 404 GET /api/does-not-exist text/html
 expect_status 200 GET /login text/html
 expect_headers
 rg --quiet 'text/html' "$scratch/headers"
