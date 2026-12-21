@@ -3,6 +3,7 @@ import { Nav } from "~/components/Nav"
 import { AuthProvider } from "~/components/AuthContext"
 import { auth, bands } from "~/api/client"
 import { errorMessage } from "~/components/form"
+import { usePageViews } from "~/components/usePageViews"
 
 export const Route = createRootRoute({
   /**
@@ -36,6 +37,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const { user, bands } = Route.useRouteContext()
+  usePageViews()
 
   return (
     <div className="bg-[var(--color-surface)] text-zinc-100 antialiased min-h-screen [.light_&]:text-zinc-900">
