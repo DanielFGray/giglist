@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest"
+import { afterAll, describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Exit, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import * as BunHttpPlatform from "@effect/platform-bun/BunHttpPlatform"
@@ -14,8 +14,12 @@ const BunPlatform = Layer.mergeAll(BunServices.layer, BunHttpPlatform.layer)
 const HTML = "<!DOCTYPE html><html><body><div id=\"root\"></div></body></html>"
 
 /** A dist folder with the shape `vite build` writes: index.html, hashed bundles, one static file. */
+/** Every folder a test makes, removed after the suite so no fixture outlives the run. */
+const fixtures: string[] = []
+
 const makeDist = () => {
   const root = mkdtempSync(path.join(tmpdir(), "pages-test-"))
+  fixtures.push(root)
   mkdirSync(path.join(root, "assets"))
   writeFileSync(path.join(root, "index.html"), HTML)
   writeFileSync(path.join(root, "assets", "index-abc123.js"), "console.log(1)")
@@ -46,6 +50,11 @@ describe("built pages", () => {
   const root = makeDist()
   const web = handlerFor(root)
 
+  afterAll(() => {
+    web.dispose()
+    for (const folder of fixtures) rmSync(folder, { recursive: true, force: true })
+  })
+
   it("serves index.html for / with no-cache", async () => {
     const response = await get(web, "/", { accept: "*/*" })
     expect(response.status).toBe(200)
@@ -64,6 +73,15 @@ describe("built pages", () => {
     expect((await get(web, "/login", { accept: "*/*" })).status).toBe(404)
   })
 
+  it("answers 404 for a client route whose HTML type has quality zero", async () => {
+    expect((await get(web, "/login", { accept: "text/html;q=0" })).status).toBe(404)
+    expect((await get(web, "/login", { accept: "text/html; q=0.0, application/json" })).status).toBe(404)
+  })
+
+  it("serves the page for HTML with a nonzero quality", async () => {
+    expect((await get(web, "/login", { accept: "application/json;q=0.9, text/html;q=0.8" })).status).toBe(200)
+  })
+
   it("serves hashed bundles as immutable", async () => {
     const response = await get(web, "/assets/index-abc123.js", { accept: "*/*" })
     expect(response.status).toBe(200)
@@ -80,6 +98,11 @@ describe("built pages", () => {
     expect((await get(web, "/assets/missing.js", { accept: "text/html" })).status).toBe(404)
   })
 
+  it("answers 404 for a missing file outside /assets even when HTML is accepted", async () => {
+    expect((await get(web, "/alphatab/missing.js", { accept: "text/html" })).status).toBe(404)
+    expect((await get(web, "/missing.png", { accept: "text/html" })).status).toBe(404)
+  })
+
   it("answers 404 for an unknown /api path even when HTML is accepted", async () => {
     expect((await get(web, "/api/does-not-exist", { accept: "text/html" })).status).toBe(404)
   })
@@ -91,8 +114,8 @@ describe("built pages", () => {
   it.effect("dies when index.html is missing", () =>
     Effect.gen(function* () {
       const empty = mkdtempSync(path.join(tmpdir(), "pages-empty-"))
+      fixtures.push(empty)
       const exit = yield* Effect.exit(readIndexHtml(empty))
-      rmSync(empty, { recursive: true })
       expect(Exit.isFailure(exit)).toBe(true)
     }).pipe(Effect.provide(BunServices.layer)))
 })

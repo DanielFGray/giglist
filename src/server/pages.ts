@@ -19,6 +19,26 @@ export const isApiPath = (pathname: string) => pathname === "/api" || pathname.s
 const pathnameOf = (request: HttpServerRequest.HttpServerRequest) =>
   new URL(request.url, "http://localhost").pathname
 
+/**
+ * Whether `accept` lists text/html with a quality above zero. A browser asking for a page lists
+ * it; `text/html;q=0` refuses it.
+ */
+const acceptsHtml = (accept: string | undefined) =>
+  accept !== undefined &&
+  accept.split(",").some((range) => {
+    const [type, ...params] = range.split(";").map((part) => part.trim().toLowerCase())
+    if (type !== "text/html") return false
+    const quality = params.find((param) => param.startsWith("q="))
+    return quality === undefined || Number(quality.slice(2)) > 0
+  })
+
+/**
+ * A path whose last segment has an extension names a file, and so does anything under `/assets/`.
+ * A miss on either is a 404, never the page: the page is for routes the browser asks for.
+ */
+const isAssetPath = (pathname: string) =>
+  pathname.startsWith("/assets/") || /\.[^/]+$/.test(pathname)
+
 /** The folder the built browser app is read from. */
 export class DistRoot extends Context.Service<DistRoot, string>()("giglist/pages/DistRoot", {
   make: Effect.succeed(fileURLToPath(new URL("../../dist", import.meta.url))),
@@ -40,7 +60,7 @@ export const readIndexHtml = (distRoot: string) =>
 /**
  * The built browser app, served from the API's port. A path with a file under `DistRoot` gets
  * that file. `/` and any other path a browser asks for as HTML get `index.html`, so the client
- * router can take the path. A missing file, a missing asset, or an `/api` path gets 404.
+ * router can take the path. A missing asset, a path with an extension, or an `/api` path gets 404.
  *
  * `index.html` is read when the layer builds, so a build that is missing stops the process before
  * it listens.
@@ -60,11 +80,11 @@ export const BuiltPagesLive = Layer.unwrap(
       const pathname = pathnameOf(request)
       if (isApiPath(pathname)) return HttpServerResponse.empty({ status: 404 })
       if (pathname === "/") return indexResponse
-      const isAsset = pathname.startsWith("/assets/")
-      const fallback = isAsset || !request.headers.accept?.includes("text/html")
+      const asset = isAssetPath(pathname)
+      const fallback = asset || !acceptsHtml(request.headers.accept)
         ? HttpServerResponse.empty({ status: 404 })
         : indexResponse
-      return yield* (isAsset ? assets : files).pipe(
+      return yield* (asset && pathname.startsWith("/assets/") ? assets : files).pipe(
         Effect.catchReason("HttpServerError", "RouteNotFound", () => Effect.succeed(fallback)),
       )
     })
