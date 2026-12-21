@@ -1,9 +1,11 @@
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
+import { pageViewRoute } from "@danielfgray/stompbox/pageviews/server"
 import { HttpApiBuilder } from "effect/http-api"
 import { Features } from "@danielfgray/stompbox/delivery"
 import { ApiPool, OwnerPool, Visitor } from "@danielfgray/stompbox/visitor"
 import { GigListApi } from "../api/contracts"
+import { PAGE_VIEW_PATH } from "../api/pageViews"
 import { AuthApiGroupLive } from "./httpapi/auth"
 import { BandsApiGroupLive } from "./httpapi/bands"
 import { PublicBandsApiGroupLive } from "./httpapi/publicBands"
@@ -109,7 +111,7 @@ export const AppLayer = Layer.mergeAll(
  * Every API route, with AppLayer, and no listener. The API tests call it
  * in-process (src/server/test/apiHarness.ts), so no test starts a worker.
  */
-export const HttpApiLive = Layer.mergeAll(ApiLive, TestingLive).pipe(Layer.provideMerge(AppLayer))
+export const HttpApiLive = Layer.mergeAll(ApiLive, TestingLive, pageViewRoute(PAGE_VIEW_PATH)).pipe(Layer.provideMerge(AppLayer))
 
 /**
  * The server process: it serves the API and `/healthz`, and runs the
