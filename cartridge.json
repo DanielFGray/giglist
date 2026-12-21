@@ -12,8 +12,6 @@
       "cpu": 300,
       "memoryMB": 640,
       "networkMode": "bridge",
-      "command": "bun",
-      "args": ["src/server/main.ts"],
       "migrate": {
         "command": "bun",
         "args": ["run", "migrate"],
