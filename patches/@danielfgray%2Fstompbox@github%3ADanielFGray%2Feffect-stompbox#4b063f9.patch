@@ -1,0 +1,49 @@
+diff --git a/dist/pageviews/client/index.js b/dist/pageviews/client/index.js
+index 12e2238016fcb77c7e1c75a3d0d969da24c1ad27..6076e277ff2c7782ab5f4d03bb5bb1dcf3e54999 100644
+--- a/dist/pageviews/client/index.js
++++ b/dist/pageviews/client/index.js
+@@ -72,16 +72,15 @@ export function pageViewPayload(page, visitId, now) {
+     };
+ }
+ /**
+- * Splits the referrer into the same-site path it came from or the host of an
+- * external one. A referrer that is not a URL, or has no origin, gives empty fields.
++ * Reads the host of an external referrer. A same-site referrer, or one that is
++ * not a URL, gives empty fields.
+  */
+ export function initialReferrer(referrer, origin) {
+     const url = parseUrl(referrer);
+     if (!url)
+         return { path: '', host: '' };
+-    return url.origin === origin
+-        ? { path: url.pathname, host: '' }
+-        : { path: '', host: url.host };
++    // A same-site path holds raw parameters, such as names and ids, so it is dropped.
++    return url.origin === origin ? { path: '', host: '' } : { path: '', host: url.host };
+ }
+ function parseUrl(value) {
+     if (!value)
+diff --git a/src/pageviews/client/index.ts b/src/pageviews/client/index.ts
+index 00f3f57879c0c3a14a35d52faaa775022f722cd2..25cc379b65804b0c63a743d60a22ab4c33b486db 100644
+--- a/src/pageviews/client/index.ts
++++ b/src/pageviews/client/index.ts
+@@ -100,15 +100,14 @@ export function pageViewPayload(page: ActivePage, visitId: string, now: number)
+ }
+ 
+ /**
+- * Splits the referrer into the same-site path it came from or the host of an
+- * external one. A referrer that is not a URL, or has no origin, gives empty fields.
++ * Reads the host of an external referrer. A same-site referrer, or one that is
++ * not a URL, gives empty fields.
+  */
+ export function initialReferrer(referrer: string, origin: string) {
+ 	const url = parseUrl(referrer)
+ 	if (!url) return { path: '', host: '' }
+-	return url.origin === origin
+-		? { path: url.pathname, host: '' }
+-		: { path: '', host: url.host }
++	// A same-site path holds raw parameters, such as names and ids, so it is dropped.
++	return url.origin === origin ? { path: '', host: '' } : { path: '', host: url.host }
+ }
+ 
+ function parseUrl(value: string) {

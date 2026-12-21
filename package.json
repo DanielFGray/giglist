@@ -106,6 +106,7 @@
     "rule-tests"
   ],
   "patchedDependencies": {
-    "@coderline/alphatab@1.9.0": "patches/@coderline%2Falphatab@1.9.0.patch"
+    "@coderline/alphatab@1.9.0": "patches/@coderline%2Falphatab@1.9.0.patch",
+    "@danielfgray/stompbox@github:DanielFGray/effect-stompbox#4b063f9": "patches/@danielfgray%2Fstompbox@github%3ADanielFGray%2Feffect-stompbox#4b063f9.patch"
   }
 }
