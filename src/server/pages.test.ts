@@ -13,10 +13,10 @@ const BunPlatform = Layer.mergeAll(BunServices.layer, BunHttpPlatform.layer)
 
 const HTML = "<!DOCTYPE html><html><body><div id=\"root\"></div></body></html>"
 
-/** A dist folder with the shape `vite build` writes: index.html, hashed bundles, one static file. */
 /** Every folder a test makes, removed after the suite so no fixture outlives the run. */
 const fixtures: string[] = []
 
+/** A dist folder with the shape `vite build` writes: index.html, hashed bundles, one static file. */
 const makeDist = () => {
   const root = mkdtempSync(path.join(tmpdir(), "pages-test-"))
   fixtures.push(root)

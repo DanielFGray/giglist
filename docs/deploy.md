@@ -63,14 +63,8 @@ drop databases, roles and schemas.
 
 ## Pages
 
-The image's `dist/` is the browser app built from the same commit. The API process serves it:
-
-- A path with a file under `dist/` gets that file. `/` and any other path a browser requests as
-  HTML get `index.html`, so the client router can take the path.
-- A missing file, a missing `/assets/` file, a path whose last segment has an extension, or an
-  `/api` path gets 404.
-- Files under `/assets/` are hashed and cached for a year. `index.html` and the other files are
-  revalidated on every request.
+The image's `dist/` is the browser app built from the same commit. The API process serves it;
+`src/server/pages.ts` states which paths get a file, the app page or a 404, and how each is cached.
 
 The server reads `dist/index.html` when it starts, and stops if the build is missing.
 
