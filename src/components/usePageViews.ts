@@ -4,7 +4,7 @@ import { startPageViews, type PageViews } from "@danielfgray/stompbox/pageviews/
 import { PAGE_VIEW_PATH } from "~/api/pageViews"
 
 /**
- * Reports each page the visitor views to the page-view beacon. The reported
+ * Reports each page the visitor views to the stompbox page-view beacon. The reported
  * path is the leaf route's pattern, with `:name` for each parameter, so a band,
  * song or chart name never reaches the log.
  */

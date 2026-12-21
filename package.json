@@ -43,7 +43,7 @@
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1166.0",
     "@coderline/alphatab": "1.9.0",
-    "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.6.2",
+    "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.7.0",
     "@effect/platform-bun": "^4.2.0",
     "@effect/platform-node": "^4.2.0",
     "@effect/sql-pg": "^4.2.0",
@@ -60,6 +60,7 @@
     "graphile-worker": "^0.18.0",
     "html-to-text": "^10.0.1",
     "htmlparser2": "^12.0.0",
+    "isbot": "^5.2.4",
     "kysely": "^0.29.8",
     "kysely-codegen": "^0.20.0",
     "lodash.template": "^4.18.1",

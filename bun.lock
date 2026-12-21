@@ -7,7 +7,7 @@
       "dependencies": {
         "@aws-sdk/client-sesv2": "^3.1166.0",
         "@coderline/alphatab": "1.9.0",
-        "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.6.2",
+        "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.7.0",
         "@effect/platform-bun": "^4.2.0",
         "@effect/platform-node": "^4.2.0",
         "@effect/sql-pg": "^4.2.0",
@@ -24,6 +24,7 @@
         "graphile-worker": "^0.18.0",
         "html-to-text": "^10.0.1",
         "htmlparser2": "^12.0.0",
+        "isbot": "^5.2.4",
         "kysely": "^0.29.8",
         "kysely-codegen": "^0.20.0",
         "lodash.template": "^4.18.1",
@@ -159,7 +160,7 @@
 
     "@colordx/core": ["@colordx/core@5.8.0", "", {}, "sha512-cG0QJAO6VkaRUlIb0zOzX9gfJgs1pjoOL9gZ/PK1kfvBs0GCkADu5oQh6gPxXgQnZ3gV575h+lQRC0NlMDTclA=="],
 
-    "@danielfgray/stompbox": ["@danielfgray/stompbox@github:DanielFGray/effect-stompbox#13ca9ef", { "peerDependencies": { "@effect/platform-bun": "^4.2.0", "@effect/sql-pg": "^4.2.0", "effect": "^4.2.0", "graphile-worker": "^0.18.0", "html-to-text": "^10.0.1", "kysely": "^0.29.4", "lodash.template": "^4.18.1", "mjml": "^5.4.1", "nodemailer": "^10.5.0" }, "optionalPeers": ["@effect/platform-bun", "@effect/sql-pg", "graphile-worker", "html-to-text", "kysely", "lodash.template", "mjml", "nodemailer"] }, "DanielFGray-effect-stompbox-13ca9ef", "sha512-jnKSZhkhM5wxAaXHZjWH9Uw2pqRI0mHBcvGovS2QY6dryucvkvxXv70pmQFbYry42kPSB8kqKR/RvQ9QPNqoqQ=="],
+    "@danielfgray/stompbox": ["@danielfgray/stompbox@github:DanielFGray/effect-stompbox#4b063f9", { "peerDependencies": { "@effect/platform-bun": "^4.2.0", "@effect/sql-pg": "^4.2.0", "effect": "^4.2.0", "graphile-worker": "^0.18.0", "html-to-text": "^10.0.1", "isbot": "^5.2.4", "kysely": "^0.29.4", "lodash.template": "^4.18.1", "mjml": "^5.4.1", "nodemailer": "^10.5.0" }, "optionalPeers": ["@effect/platform-bun", "@effect/sql-pg", "graphile-worker", "html-to-text", "isbot", "kysely", "lodash.template", "mjml", "nodemailer"] }, "DanielFGray-effect-stompbox-4b063f9", "sha512-ka3xCEsV8s5rD0+HMsIwFVowCwgvVjWjQ4NzJIbnqQRRQi9sJuBcTU53eJpAfcbg2JwpH5XXDBje0oCZYIGYCQ=="],
 
     "@effect/platform-bun": ["@effect/platform-bun@4.2.0", "", { "dependencies": { "@effect/platform-node-shared": "4.2.0" }, "peerDependencies": { "effect": "^4.2.0" } }, "sha512-cfkZD1TAMFbLqujyMjTrMKiawBS3I6Yaf8piaGXdZvGSyMXYjnGoQaqxi0RB8BG53MWnGnEgprWgQUm/8Rzd9w=="],
 
@@ -817,7 +818,7 @@
 
     "isarray": ["isarray@2.0.5", "", {}, "sha512-xHjhDr3cNBK0BzdUJSPXZntQUx/mwMS5Rw4A7lPJ90XGAO6ISP/ePDNuo0vhqOZU+UD5JoodwCAAoZQd3FeAKw=="],
 
-    "isbot": ["isbot@5.1.36", "", {}, "sha512-C/ZtXyJqDPZ7G7JPr06ApWyYoHjYexQbS6hPYD4WYCzpv2Qes6Z+CCEfTX4Owzf+1EJ933PoI2p+B9v7wpGZBQ=="],
+    "isbot": ["isbot@5.2.6", "", {}, "sha512-o2QvNgpEkbUBUiFaQ0rJyFV4ZArNNFalAFqbK0fKMLAs4icBnDYZQGpwF1jg4IkwlTE6DVcFSJBg9SnXS4fNWw=="],
 
     "isexe": ["isexe@2.0.0", "", {}, "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="],
 
@@ -1344,6 +1345,8 @@
     "@tailwindcss/oxide-wasm32-wasi/tslib": ["tslib@2.8.1", "", { "bundled": true }, "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="],
 
     "@tanstack/form-core/@tanstack/pacer-lite": ["@tanstack/pacer-lite@0.1.1", "", {}, "sha512-y/xtNPNt/YeyoVxE/JCx+T7yjEzpezmbb+toK8DDD1P4m7Kzs5YR956+7OKexG3f8aXgC3rLZl7b1V+yNUSy5w=="],
+
+    "@tanstack/react-router/isbot": ["isbot@5.1.36", "", {}, "sha512-C/ZtXyJqDPZ7G7JPr06ApWyYoHjYexQbS6hPYD4WYCzpv2Qes6Z+CCEfTX4Owzf+1EJ933PoI2p+B9v7wpGZBQ=="],
 
     "@tanstack/router-utils/diff": ["diff@9.0.0", "", {}, "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw=="],
 
