@@ -53,7 +53,7 @@ Which bars of a score each line of a lyrics chart goes with (docs/adr/0014). The
 _Avoid_: sync, mapping, passage
 
 **Playing order**:
-The bars of a score as they are played, with repeats and endings written out. Its positions differ from the bar numbers the score shows.
+The bars of a score in the order the player hears them, with repeats, endings and jumps followed. Its positions differ from the bar numbers the score shows.
 _Avoid_: timeline
 
 **Draft chart**:

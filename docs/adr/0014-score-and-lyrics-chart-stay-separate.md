@@ -26,11 +26,11 @@ One row for each lyrics revision that has an alignment, in a new table `app_publ
 | `lines` | JSON: `[{ "start": 0, "end": 24, "bars": [[1, 4], [17, 20]] }, …]` |
 
 - `start` and `end` are a range of the revision's anchor text (the text marks count in) that covers one lyric line, chord-only lines included. Two lines with the same words have different ranges.
-- `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars as played, with one level of repeats and its endings written out, as `chartFromScore` in gigbag counts them. Jumps such as D.S. and coda are not followed. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to the counting rule must convert the stored rows.
+- `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars in the order alphaTab plays them, which is what a player hears while tapping: the list `tickLookup.masterBars` of its `MidiFileGenerator`. Repeats, endings and jumps such as D.S. and coda are followed as alphaTab follows them, and each pass of a bar has its own position. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to that order, such as from an alphaTab upgrade, must convert the stored rows. `chartFromScore` in gigbag does not count this way yet: it drops a second ending that has no repeat close and does not follow jumps (gigbag task ts-2241a4). The draft chart is not to be built on its count.
 - A line has more than one range when the chart writes it once and the song plays it again.
 - A range holds every bar the line sounds in. A line often starts inside a bar, so two neighbouring lines may share that bar.
 - A line with no entry is unmatched. That is allowed.
-- Both revisions belong to charts of the same song. Deleting either revision deletes the row.
+- Both revisions belong to charts of the same song. Deleting either revision deletes the row. If an older revision of the chart has a row for another score, that row is then the newest, and the chart is matched to that score again. This is intended: the row was made against a score that still exists, and it is carried forward and checked for staleness like any other.
 
 The row names revisions only, because a revision already names its chart. A lyrics revision has one row, so a chart is matched to one score at a time. The row is updated in place: a tap correction changes no words, so it makes no chart revision.
 
@@ -78,5 +78,5 @@ The rule of 2026-11-26 stored each passage once, computed the chart from it, and
 ## Consequences
 
 - No time is stored for a single chord. The chart places it at a character; the alignment places only the line in the score.
-- giglist has to count bars the same way gigbag does, so gigbag must export that count.
+- giglist and `chartFromScore` have to take positions from that one list, so gigbag must export it and use it (ts-2241a4).
 - A score link (docs/adr/0004) still draws the latest revision of its score. An alignment names one revision. The two can disagree after a score is replaced.
