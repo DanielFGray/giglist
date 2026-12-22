@@ -48,12 +48,24 @@ _Avoid_: chord sheet, ChordPro
 A chart in standard notation and tab for one or more instruments, uploaded as a Guitar Pro file.
 _Avoid_: tab file, notation
 
+**Alignment**:
+Which bars of a score each line of a lyrics chart goes with (docs/adr/0014). The chart and the score stay two charts.
+_Avoid_: sync, mapping, passage
+
+**Playing order**:
+The bars of a score as they are played, with repeats and endings written out. Its positions differ from the bar numbers the score shows.
+_Avoid_: timeline
+
+**Draft chart**:
+A stored lyrics chart that no person has edited or approved: written from a score, or given lyrics by an agent (docs/adr/0014). Unsaved edits in the editor are not a draft chart, and a draft setlist is a setlist status.
+_Avoid_: draft (alone), proposal
+
 **Score link**:
-A directive in a lyrics chart that draws a range of bars (a section or bar numbers) from a score chart, always its latest revision (docs/adr/0004).
+A directive in a lyrics chart that draws a range of bars (a section or bar numbers) from a score chart, always its latest revision, by the bar numbers the score shows (docs/adr/0004).
 _Avoid_: embed, include
 
 **Inferred chord**:
-A chord name the app worked out from a score's notes, for a Guitar Pro file whose author named none (docs/adr/0007). The form shows it as "worked out from the notes", for the player to check.
+A chord name the app worked out from a score's notes, for a Guitar Pro file whose author named none (docs/adr/0007). The app shows it as "worked out from the notes", for the player to check.
 _Avoid_: detected chord, recognized chord
 
 **Tab**:

@@ -2,22 +2,79 @@
 status: proposed
 ---
 
-# A score and a lyrics chart stay separate
+# A score and a lyrics chart stay separate, matched line to bars
 
-A song stores its score and its lyrics chart as separate charts. Each chart has its own immutable revisions and its own editing history. A score stores the uploaded Guitar Pro file; a lyrics chart stores ChordPro text. The app creates a draft lyrics chart when a song has a score and no lyrics chart. It works chords out from notes per beat and writes them only where they change. Lyrics are pasted by a person or agent. The app proposes line placement; a person plays the song and taps lines to correct it. There is no lyrics lookup service. Repeats and endings are written out in playing order. Any band member can approve a draft.
+A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. None of this is built yet.
 
-## Alignment
+## What a player gets
 
-Each lyric line stores an alignment tuple: the score chart id, the exact score revision id, and an inclusive range of bars in playing order. The revision id makes the alignment's source explicit even after a score changes. Alignment is part of the lyrics chart revision. When a new lyrics chart revision leaves a line unchanged, it carries that line's alignment forward. An edited or moved line needs a new explicit alignment.
+- A song with a score and no lyrics chart gets a **draft chart** at once, worked out from the score (docs/adr/0007). It is marked draft until someone edits or approves it. Songs that already have a score and no chart get one too, from a job that is safe to run twice.
+- Chords are found per beat and written only where they change. A chord has its own time, so it may sit inside a word. It never splits or changes a note.
+- A chart reads in playing order: repeated sections and endings are written out. A short repeat inside a section may say `x4`. The score keeps its own repeats.
+- A person or an agent pastes the lyrics. There is no lyrics lookup service. The app proposes which bars each line goes with; a person plays the score and taps the lines to correct it.
+- Matching a chart that already exists to a score adds only the alignment. Where the chart's words differ from the score's words, the chart's words stay, and the score is not rewritten.
+- Marks stay on the characters of the chart (docs/adr/0001). Matching does not move them.
 
-When the score gets a new revision, existing alignments continue to point at the revision they name. The app does not reinterpret bar numbers against the new score or move lines silently. A person can review and realign them. If the chart is still an untouched draft, replacing the score regenerates that draft and its alignments from the new score. An edited or approved chart is not regenerated. Creating a new draft never overwrites an existing chart.
+## Alignment: the stored form
+
+One row for each lyrics revision that has an alignment, in a new table `app_public.chart_alignments`:
+
+| Column | Holds |
+|---|---|
+| `revision_id` | primary key; the lyrics chart revision the line ranges count in |
+| `score_revision_id` | the score revision the bar numbers count in |
+| `lines` | JSON: `[{ "start": 0, "end": 24, "bars": [[1, 4], [17, 20]] }, …]` |
+
+- `start` and `end` are a range of the revision's anchor text (the text marks count in) that covers one lyric line, chord-only lines included. Two lines with the same words have different ranges.
+- `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars as played, with one level of repeats and its endings written out, as `chartFromScore` in gigbag counts them. Jumps such as D.S. and coda are not followed. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to the counting rule must convert the stored rows.
+- A line has more than one range when the chart writes it once and the song plays it again.
+- A range holds every bar the line sounds in. A line often starts inside a bar, so two neighbouring lines may share that bar.
+- A line with no entry is unmatched. That is allowed.
+- Both revisions belong to charts of the same song. Deleting either revision deletes the row.
+
+The row names revisions only, because a revision already names its chart. A lyrics revision has one row, so a chart is matched to one score at a time. The row is updated in place: a tap correction changes no words, so it makes no chart revision.
+
+## When the lyrics chart gets a new revision
+
+Nothing is written. A reader takes the row of the newest revision that has one and carries each range forward to the current revision the way a mark is carried (docs/adr/0001, `follow` in gigbag). The next correction writes a row for the current revision.
+
+- A range that is kept or changed stays matched, so adding a chord or fixing a word keeps the line's bars. A moved line takes its bars with it.
+- A range that is orphaned (deleted, or uncertain after a paste-over) leaves the line unmatched. The app never guesses.
+- An entry belongs to the line that holds the start of its range. Two entries on one line join their bars. A new line, or the second part of a split line, is unmatched.
+
+## When the score gets a new revision
+
+The row keeps naming the revision it was made against. Today nothing writes a second revision of a score: an upload makes a new score chart. Two writers are planned.
+
+- **A notation edit** (docs/adr/0008): the alignment also applies to the later revision when no edit in between added or removed a bar, or changed a repeat sign or an ending. A wrong note can then be fixed without matching again.
+- **A replaced file**: the alignment is stale, even when the new file has the same number of bars.
+
+A stale alignment is not used with the newer score. The chart reads as before, and the app asks to match it again.
+
+## Draft charts
+
+`app_public.charts` gets one column, `draft`:
+
+| `draft` | Meaning | A replaced score file |
+|---|---|---|
+| `generated` | the app wrote it from the score, and nobody changed it | writes it again |
+| `unchecked` | an agent added lyrics, and no person checked them | leaves it |
+| null | a person wrote, edited or approved it | leaves it |
+
+A save by a person, or "Looks right", sets null. A mark is not an edit. Writing a generated chart again adds a revision, with its alignment, to the same chart, so marks on it follow (docs/adr/0001). This stored chart is not the same thing as the unsaved edits that the editor holds in the page (`chart-draft.ts`), which the database never sees.
+
+Lyrics pasted onto a `generated` chart replace its text in a new revision: its words, if any, came from the score. Lyrics never replace the words of any other chart.
+
+## Provisional rules
+
+The coordinator chose these, and the operator has not confirmed them: an untouched draft is written again when its score is replaced; an edited or approved chart never is; an existing chart is never overwritten; any band member approves. These are choices of this record, also unconfirmed: a notation edit that moves no bar keeps the alignment; the `unchecked` state; and lyrics replacing the words of a generated chart.
 
 ## Rejected alternative: store each passage once
 
-The 2026-11-26 rule stored each passage once, computed the chart from it, and shared one undo tree between the chart and score views. We reject it because a score seldom holds the words. Separate chart text lets a person supply and correct lyrics without requiring the score to contain them.
+The rule of 2026-11-26 stored each passage once, computed the chart from it, and gave the chart and the score one undo tree. We reject it because a score seldom holds the words: of the 54 scores loaded for one band, 2 held words, 5 named chords and 18 named sections.
 
 ## Consequences
 
-- Chart and score revisions can advance independently. Alignment records which score revision it describes.
-- The score view remains available while a person edits the lyrics chart; there is no combined score-and-chart undo history.
-- Score links that display a range must identify the score chart and range, as in ADR 0004. This ADR's line alignment additionally pins an exact score revision to avoid silent movement.
+- No time is stored for a single chord. The chart places it at a character; the alignment places only the line in the score.
+- giglist has to count bars the same way gigbag does, so gigbag must export that count.
+- A score link (docs/adr/0004) still draws the latest revision of its score. An alignment names one revision. The two can disagree after a score is replaced.
