@@ -41,7 +41,6 @@
     "prepare:hooks": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install --reset-hooks-path"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1166.0",
     "@coderline/alphatab": "1.9.0",
     "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.7.0",
     "@effect/platform-bun": "^4.2.0",
