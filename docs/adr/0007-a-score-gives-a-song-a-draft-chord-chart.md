@@ -2,13 +2,19 @@
 status: proposed
 ---
 
-# A score upload offers chords over lyrics read from the score
+# A score gives a song a draft chord chart
 
-When a player adds a Guitar Pro score, the browser also reads the score's chords and lyrics as **chords over lyrics**: the text the paste box takes. The player corrects it in the form, and it is stored as a separate lyrics chart beside the score (`charts.createLyrics`), in the key the chords suggest. Nothing is stored that the player did not see. `gigbag/src/charts/score-chart.ts` writes the text and `gigbag/src/charts/score-chords.ts` works out chords.
+A song with a score and no lyrics chart gets a chart of chords over lyrics, written from the score and stored at once as a draft chart. It is a separate lyrics chart in the key the chords suggest, and nobody has to see it before it is stored. docs/adr/0014 says how it stays apart from the score, how its lines are matched to bars, and when it is written again.
+
+This replaces the earlier rule, under which the "Add a score" form offered the text, the player corrected it, set its key and added it, and nothing was stored that the player did not see. The app still does that: the draft chart is not built yet. `gigbag/src/charts/score-chart.ts` writes the text and `gigbag/src/charts/score-chords.ts` works out chords.
 
 ## Where the chords come from
 
-Few files name their chords. In a private archive of 52,551 Guitar Pro files, 7,286 (14%) name chords, 838 (1.6%) have lyrics, and 267 have both in real amounts. So when the author's chord names cover fewer than half the bars played, the chords are **worked out from the notes**, and the form says so.
+Few files name their chords. In a private archive of 52,551 Guitar Pro files, 7,286 (14%) name chords, 838 (1.6%) have lyrics, and 267 have both in real amounts. So when the author's chord names cover fewer than half the bars played, the chords are **worked out from the notes**, and the app says so.
+
+Worked-out chords are found per beat and written only where they change. A power chord on the same root as the chord before it is not a change. This is decided and not built. It must be measured against the method it replaces, and the old splitting stays wherever the new one agrees less.
+
+### The method in the code today, one or two chords a bar
 
 For each bar, every pitched track's notes are weighed by how long they sound, and the lowest note sounding counts extra. Each root and each quality (major, minor, power chord) is scored against that, and a bar takes two chords when two fit clearly better than one. The names follow the key that the chords suggest (`keyOfChords`), so an Ab song shows Db, not C#.
 
@@ -28,5 +34,5 @@ alphaTab keeps one syllable per beat and drops the line ends of the author's lyr
 - Leaving the lyric track out of the chord count lowered agreement from 75.5% to 68.5% on the files with both chords and lyrics, because in a third of them the lyrics are on the guitar track.
 - The alphaTab patch is tied to the installed version. An alphaTab upgrade must carry the patch forward, or those lyrics sit one note late again after each held word.
 - Worked-out chords are the sounding pitches. A guitar part played with a capo shows the sounding chords, not the shapes.
-- The form names the chart "Chords" and starts its "Written in" field at the key `keyOfChords` suggests. The chart editor cannot change the key later, so the player sets it in the form.
+- The chart is named "Chords" and written in the key `keyOfChords` suggests. The chart editor cannot change the key, so a wrong suggestion on a draft chart cannot be corrected yet.
 - `guessKey`, which the server runs on a pasted chart saved without a key, now names keys the same way: it used to return G# major for a song in Ab.
