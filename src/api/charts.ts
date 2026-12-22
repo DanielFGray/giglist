@@ -1,7 +1,7 @@
 import { Schema as S } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
 import { SessionMiddleware } from "./session"
-import { musicalKey } from "./songs"
+import { ChartKind, musicalKey } from "./songs"
 
 // --- Charts schemas ---
 
@@ -14,7 +14,7 @@ import { musicalKey } from "./songs"
 export const Chart = S.Struct({
   id: S.String.check(S.isUUID()),
   song_id: S.String.check(S.isUUID()),
-  kind: S.Literals(["lyrics", "score"]),
+  kind: ChartKind,
   name: S.String,
   written_key: S.NullOr(musicalKey),
   revision_id: S.String.check(S.isUUID()),
