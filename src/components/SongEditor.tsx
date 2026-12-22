@@ -13,6 +13,7 @@ import { SongForm, useSongForm, type SongFormApi } from "./SongForm"
 import { formatDuration } from "./duration"
 import { errorMessage } from "./form"
 import { LeaveDialog } from "./LeaveDialog"
+import { confirmAndRemoveSong } from "./remove-song"
 import { button } from "./ui/button"
 
 /**
@@ -128,10 +129,9 @@ export function SongEditor({
   }
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${song.title}" and all its charts?`)) return
     setDeleteError(null)
     try {
-      await songs.remove(song.id)
+      if (!(await confirmAndRemoveSong(song))) return
       await router.invalidate()
       await router.navigate({ to: "/band/$bandId/songs", params: { bandId } })
     } catch (e) {
