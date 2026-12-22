@@ -6,6 +6,7 @@ import { errorMessage } from "~/components/form"
 import { DURATION, formatDuration, parseDuration } from "~/components/duration"
 import { BLANK_SONG } from "~/components/SongForm"
 import { Grid, type GridColumn } from "~/components/Grid"
+import { confirmAndRemoveSong } from "~/components/remove-song"
 import { keepOrder } from "~/components/grid-keys"
 import { matchKeys } from "~/components/key-options"
 import { button } from "~/components/ui/button"
@@ -321,8 +322,7 @@ function SongActions({ bandId, song, onDeleted }: { bandId: string; song: SongIn
         onClick={async () => {
           setError(null)
           try {
-            await songs.remove(song.id)
-            onDeleted()
+            if (await confirmAndRemoveSong(song)) onDeleted()
           } catch (e) {
             setError(errorMessage(e))
           }

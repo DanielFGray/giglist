@@ -170,15 +170,39 @@ test.describe("songs", () => {
     await expect(column(page, "title")).toHaveText("Everlong")
   })
 
-  test("deletes a song from its row", async ({ page, testing }) => {
+  test("deletes a song from its row once the prompt is accepted", async ({ page, testing }) => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-delete"))
     await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
 
     await page.goto(`/band/${bandId}/songs`)
     await expect(rows(page)).toHaveCount(1, { timeout: 10000 })
+    page.once("dialog", (dialog) => dialog.accept())
     await getPw(page, "song-delete").click()
     await expect(rows(page)).toHaveCount(0, { timeout: 10000 })
+  })
+
+  test("the row's Delete asks first, and dismissing the prompt keeps the song", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-delete-dismiss"))
+    await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(rows(page)).toHaveCount(1, { timeout: 10000 })
+
+    // The prompt names the song and says its charts go with it, so a click on
+    // the Delete beside Charts is not enough to lose either.
+    let message: string | null = null
+    page.once("dialog", (dialog) => {
+      message = dialog.message()
+      void dialog.dismiss()
+    })
+    await getPw(page, "song-delete").click()
+    await expect.poll(() => message).toBe(`Delete "Everlong" and all its charts?`)
+
+    // The song is still there after a reload, so the dismissed prompt sent no delete.
+    await page.reload()
+    await expect(column(page, "title")).toHaveText(["Everlong"], { timeout: 10000 })
   })
 
   test("a sort is applied when asked: an edited row keeps its place until the next sort", async ({ page, testing }) => {
