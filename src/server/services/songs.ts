@@ -1,7 +1,8 @@
 import { Context, Effect, Layer, Schema as S, Struct } from "effect"
+import { sql } from "kysely"
 import { visitorDb } from "../db"
 import { Bands } from "./bands"
-import { Song, type SongInsert, type SongUpdate } from "../../api/songs"
+import { ChartKind, Song, SongListItem, type SongInsert, type SongUpdate } from "../../api/songs"
 
 export class SongRefused extends S.TaggedError<SongRefused, { readonly brand: unique symbol }>()("SongRefused", {
   message: S.String,
@@ -42,8 +43,18 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
 
     const listByBand = Effect.fn("Songs.listByBand")(function* (bandId: string) {
       yield* requireMember(bandId)
-      return yield* visitorDb.all(Song, (k) =>
-        k.selectFrom("app_public.songs").selectAll().where("band_id", "=", bandId),
+      // The chart kinds come in the same query, so the catalog needs no request per song.
+      return yield* visitorDb.all(SongListItem, (k) =>
+        k
+          .selectFrom("app_public.songs as s")
+          .selectAll("s")
+          .select(
+            sql<ReadonlyArray<typeof ChartKind.Type>>`coalesce((
+              select json_agg(distinct c.kind order by c.kind)
+              from app_public.charts c where c.song_id = s.id
+            ), '[]'::json)`.as("chart_kinds"),
+          )
+          .where("s.band_id", "=", bandId),
       )
     })
 

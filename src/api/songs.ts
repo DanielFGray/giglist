@@ -13,6 +13,9 @@ import { SessionMiddleware } from "./session"
  */
 export const musicalKey = S.Literals([...MUSICAL_KEYS])
 
+/** The kinds of chart a song can hold: a lyrics chart (chords over words) or a score. */
+export const ChartKind = S.Literals(["lyrics", "score"])
+
 /*
  * Wire schemas for the song catalog, declared here rather than taken from
  * generated/song.ts: that module imports src/server/db.ts, so bringing its
@@ -45,6 +48,16 @@ export const SongInsert = S.Struct({
   ),
   capo: S.NullOr(S.Finite.pipe(S.check(S.isGreaterThanOrEqualTo(0)), S.check(S.isLessThanOrEqualTo(12)))),
   notes: S.NullOr(S.String.pipe(S.check(S.isMaxLength(10000)))),
+})
+
+/**
+ * A song as the band's catalog lists it: the song, and the kinds of chart it
+ * has (each kind at most once, sorted), so the list can say what a song has
+ * without a request per song.
+ */
+export const SongListItem = S.Struct({
+  ...Song.fields,
+  chart_kinds: S.Array(ChartKind),
 })
 
 /**
@@ -81,7 +94,7 @@ export const SongsApiGroup = HttpApiGroup.make("songs")
   .add(
     HttpApiEndpoint.get("songFindByBandId", "/band/:bandId", {
       params: { bandId: S.String.check(S.isUUID()) },
-      success: S.Array(Song),
+      success: S.Array(SongListItem),
       error: SongForbidden,
     }),
   )

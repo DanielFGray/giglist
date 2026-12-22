@@ -11,11 +11,12 @@ import { FeedbackPayload as FeedbackPayloadSchema } from "./feedback"
 import { ChartMarks as ChartMarksSchema, Mark as MarkSchema, Stamp as StampSchema } from "./marks"
 import { PublicUserProfile as PublicUserProfileSchema } from "./public-users"
 import { Setlist as SetlistSchema, SetlistEntry as SetlistEntrySchema } from "./setlists"
-import { Song } from "./songs"
+import { Song, SongListItem } from "./songs"
 
 // --- Types derived from contract schemas ---
 
 export type SongInfo = S.Schema.Type<typeof Song>
+export type SongListInfo = S.Schema.Type<typeof SongListItem>
 export type ChartInfo = S.Schema.Type<typeof ChartSchema>
 export type MarkInfo = S.Schema.Type<typeof MarkSchema>
 export type ChartMarksInfo = S.Schema.Type<typeof ChartMarksSchema>

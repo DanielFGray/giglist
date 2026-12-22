@@ -77,6 +77,7 @@ export function Grid<R>({
   newRow,
   onMoveRow,
   onDeleteRow,
+  leading,
   actions,
   pwid,
 }: {
@@ -89,6 +90,8 @@ export function Grid<R>({
   onMoveRow?: (key: string, index: number) => void
   /** Removes a row; turns on Ctrl+Delete. */
   onDeleteRow?: (key: string) => void
+  /** Buttons at the start of each row, outside the keyboard grid: arrows and Tab never reach them. */
+  leading?: (row: R) => ReactNode
   /** Buttons at the end of each row, outside the keyboard grid. */
   actions?: (row: R) => ReactNode
   pwid: string
@@ -319,6 +322,7 @@ export function Grid<R>({
           <thead>
             <tr role="row" className="text-left text-xs uppercase tracking-wide text-zinc-500">
               {onMoveRow && <th aria-hidden className="w-6" />}
+              {leading && <th aria-hidden className="border-b border-[var(--color-border-subtle)]" />}
               {columns.map((column) => (
                 <th
                   key={column.key}
@@ -366,6 +370,7 @@ export function Grid<R>({
                         }}
                       />
                     ))}
+                  {leading && <td className="px-2 whitespace-nowrap">{row !== undefined && leading(row)}</td>}
                   {columns.map((column) => {
                     const id = cellId(key, column.key)
                     const isActive = id === activeId
