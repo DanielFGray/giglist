@@ -50,8 +50,8 @@ describe("built pages", () => {
   const root = makeDist()
   const web = handlerFor(root)
 
-  afterAll(() => {
-    web.dispose()
+  afterAll(async () => {
+    await web.dispose()
     for (const folder of fixtures) rmSync(folder, { recursive: true, force: true })
   })
 
