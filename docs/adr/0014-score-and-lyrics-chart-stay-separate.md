@@ -4,12 +4,12 @@ status: proposed
 
 # A score and a lyrics chart stay separate, matched line to bars
 
-A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. None of this is built yet.
+A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo: the notation editor's undo does not reach the chart. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. None of this is built yet.
 
 ## What a player gets
 
 - A song with a score and no lyrics chart gets a **draft chart** at once, worked out from the score (docs/adr/0007). It is marked draft until someone edits or approves it. Songs that already have a score and no chart get one too, from a job that is safe to run twice.
-- Chords are found per beat and written only where they change. A chord has its own time, so it may sit inside a word. It never splits or changes a note.
+- Chords are found per beat and written only where they change. A chord has its own time: it goes where that time falls, inside a word if need be, and never splits or changes a note. The time places the chord and is not stored.
 - A chart reads in playing order: repeated sections and endings are written out. A short repeat inside a section may say `x4`. The score keeps its own repeats.
 - A person or an agent pastes the lyrics. There is no lyrics lookup service. The app proposes which bars each line goes with; a person plays the score and taps the lines to correct it.
 - Matching a chart that already exists to a score adds only the alignment. Where the chart's words differ from the score's words, the chart's words stay, and the score is not rewritten.
@@ -36,7 +36,7 @@ The row names revisions only, because a revision already names its chart. A lyri
 
 ## When the lyrics chart gets a new revision
 
-Nothing is written. A reader takes the row of the newest revision that has one and carries each range forward to the current revision the way a mark is carried (docs/adr/0001, `follow` in gigbag). The next correction writes a row for the current revision.
+Nothing is written. A reader takes the row of the newest revision that has one and carries each range forward to the current revision the way a mark is carried (docs/adr/0001, `follow` in gigbag). The next correction writes a row for the current revision. After a paste-over, lines next to the changed one can become unmatched too.
 
 - A range that is kept or changed stays matched, so adding a chord or fixing a word keeps the line's bars. A moved line takes its bars with it.
 - A range that is orphaned (deleted, or uncertain after a paste-over) leaves the line unmatched. The app never guesses.
@@ -44,12 +44,14 @@ Nothing is written. A reader takes the row of the newest revision that has one a
 
 ## When the score gets a new revision
 
-The row keeps naming the revision it was made against. Today nothing writes a second revision of a score: an upload makes a new score chart. Two writers are planned.
+The row keeps naming the revision it was made against. docs/adr/0001 and 0004 treat a re-uploaded file as a new revision of the same score chart, and docs/adr/0008 makes each notation edit one. Neither path is built: an upload today makes a new score chart. Draft charts need the re-upload path.
 
-- **A notation edit** (docs/adr/0008): the alignment also applies to the later revision when no edit in between added or removed a bar, or changed a repeat sign or an ending. A wrong note can then be fixed without matching again.
-- **A replaced file**: the alignment is stale, even when the new file has the same number of bars.
+- **A notation edit**: the alignment also applies to a later revision when every revision in between came from the editor (it records `changes`) and has the same playing-order list of bars as the one before it. A wrong note can then be fixed without matching again. Nothing new is stored. The comparison cannot see one save that removes a bar and adds another.
+- **A replaced file** (a revision with no recorded `changes`): the alignment is stale, even when the new file has the same number of bars.
 
 A stale alignment is not used with the newer score. The chart reads as before, and the app asks to match it again.
+
+Until the re-upload path exists, a player replaces a score by deleting its chart and uploading another. The delete removes the alignment rows. A generated draft chart stays as it was, is not written again, and has no alignment.
 
 ## Draft charts
 
@@ -67,7 +69,7 @@ Lyrics pasted onto a `generated` chart replace its text in a new revision: its w
 
 ## Provisional rules
 
-The coordinator chose these, and the operator has not confirmed them: an untouched draft is written again when its score is replaced; an edited or approved chart never is; an existing chart is never overwritten; any band member approves. These are choices of this record, also unconfirmed: a notation edit that moves no bar keeps the alignment; the `unchecked` state; and lyrics replacing the words of a generated chart.
+The coordinator chose these, and the operator has not confirmed them: an untouched draft is written again when its score is replaced; an edited or approved chart never is; an existing chart is never overwritten; any band member approves. These are choices of this record, also unconfirmed: a notation edit that moves no bar keeps the alignment; the `unchecked` state; no stored time for a chord; and lyrics replacing the words of a generated chart.
 
 ## Rejected alternative: store each passage once
 
