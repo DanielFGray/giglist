@@ -2,9 +2,11 @@
 status: proposed
 ---
 
-# A score upload offers chords over lyrics read from the score
+# A score and a lyrics chart are separate
 
-When a player adds a Guitar Pro score, the browser also reads the score's chords and lyrics as **chords over lyrics**: the text the paste box takes. The player corrects it in the form, and it is stored as a separate lyrics chart beside the score (`charts.createLyrics`), in the key the chords suggest. Nothing is stored that the player did not see. `gigbag/src/charts/score-chart.ts` writes the text and `gigbag/src/charts/score-chords.ts` works out chords.
+When a song has a score and no lyrics chart, the app creates a separate lyrics chart as a draft. The chart is not a view of the score: it is editable ChordPro text with its own immutable revisions. The draft is worked out from the notes when the score does not name enough chords. A person or agent can paste lyrics; the app proposes their line-up and a person plays the song and taps lines to correct it. There is no lyrics lookup service. Chords are identified per beat and written only where they change. Repeated sections and endings are written out in playing order.
+
+The chart stores an alignment for each lyric line: the score chart id, score revision id, and an inclusive range of bars in playing order. Alignment belongs to a chart revision. A new chart revision carries its alignment forward for unchanged lines; edited or moved lines need an explicit new alignment. When the score gets a new revision, old alignments continue to name their original score revision. They are not silently shifted. An untouched draft is regenerated from a replacement score; an edited or approved chart is kept. Existing charts are never overwritten. Any band member can approve a draft.
 
 ## Where the chords come from
 
@@ -13,6 +15,10 @@ Few files name their chords. In a private archive of 52,551 Guitar Pro files, 7,
 For each bar, every pitched track's notes are weighed by how long they sound, and the lowest note sounding counts extra. Each root and each quality (major, minor, power chord) is scored against that, and a bar takes two chords when two fit clearly better than one. The names follow the key that the chords suggest (`keyOfChords`), so an Ab song shows Db, not C#.
 
 The method was measured against the files that do name chords. A chord counts as agreeing when its root is the same and its third agrees; a power or sus chord agrees with either third. On 582 files not used for tuning, 76.7% of named chords agree. The median file reaches 83%, and 322 files reach 80% or more. Taking the lowest note as the root gives 74%. The worked-out chords change about 1.36 times as often as the named ones. Seventh, sus and maj7 qualities made agreement lower, because melody notes made them win on plain chords. A rule that removed a short chord between two equal ones also made it lower.
+
+## Rejected alternative: store each passage once
+
+The 2026-11-26 rule stored each passage once and computed the chart from it, with one undo tree shared by score and chart. We reject it because a score seldom holds the words. Keeping chart text separate lets people supply and correct lyrics without pretending the score contains them.
 
 ## Where the chords go
 
