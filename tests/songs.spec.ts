@@ -205,6 +205,40 @@ test.describe("songs", () => {
     await expect(column(page, "title")).toHaveText(["Everlong"], { timeout: 10000 })
   })
 
+  test("the editor's danger zone asks the same question: dismissing keeps the song, accepting deletes it", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-delete-editor"))
+    const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+
+    // At the default 720px height the sticky edit bar covers the danger zone's
+    // Delete at every scroll position, so a mouse cannot reach it; the window
+    // this test uses is tall enough to clear the bar.
+    await page.setViewportSize({ width: 1280, height: 1000 })
+    await page.goto(`/band/${bandId}/songs/${songId}?edit=true`)
+    await expect(getPw(page, "song-delete")).toBeVisible({ timeout: 10000 })
+
+    // One shared confirm-and-remove: the danger zone asks the row's question.
+    let mode: "dismiss" | "accept" = "dismiss"
+    const messages: Array<string> = []
+    page.on("dialog", (dialog) => {
+      messages.push(dialog.message())
+      void (mode === "dismiss" ? dialog.dismiss() : dialog.accept())
+    })
+
+    await getPw(page, "song-delete").click()
+    await expect.poll(() => messages).toEqual([`Delete "Everlong" and all its charts?`])
+    // The song survived the dismissal: the catalog still lists it.
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(column(page, "title")).toHaveText(["Everlong"], { timeout: 10000 })
+
+    // Accepting deletes the song and the editor leaves for the catalog, now empty.
+    await page.goto(`/band/${bandId}/songs/${songId}?edit=true`)
+    mode = "accept"
+    await getPw(page, "song-delete").click()
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs$`))
+    await expect(column(page, "title")).toHaveCount(0, { timeout: 10000 })
+  })
+
   test("a sort is applied when asked: an edited row keeps its place until the next sort", async ({ page, testing }) => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-stable"))
