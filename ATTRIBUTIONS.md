@@ -18,8 +18,6 @@ The build writes the license text of every npm package in the client bundle to `
 
 ## Services
 
-- **Cloudflare Email Service**: the Cloudflare `Mailer` layer in `worker/email/mailer.ts` follows its authenticated SMTP submission settings. <https://developers.cloudflare.com/email-service/get-started/send-emails/>
-
 - **Gravatar**: a new account's default `avatar_url` is the Gravatar image for its signup email, addressed by the SHA-256 hash of the trimmed, lowercased email per the Gravatar image API (`src/server/gravatar.ts`). <https://docs.gravatar.com/api/avatars/images/>
 
 ## Assets
@@ -37,8 +35,6 @@ The build writes the license text of every npm package in the client bundle to `
 - **OWASP Bot Management and Anti-Automation Cheat Sheet**: the feedback form's spam trap follows the cheat sheet's hidden-field honeypot — a plainly named field (`website`) that sits off the page, is never tabbed to, and is refused server-side when filled (`src/api/feedback.ts`, `src/components/FeedbackDialog.tsx`). <https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html>
 
 ## Libraries with conditions beyond MIT
-
-- **AWS SDK for JavaScript**: `@aws-sdk/client-sesv2` sends production email through Amazon SES. Apache-2.0. <https://github.com/aws/aws-sdk-js-v3>
 
 - **ChordSheetJS**: reaches GigList through the kit's chart modules (`gigbag.js/charts/lyrics` and the modules that import it), so it is in the client bundle. GPL-2.0-only. The kit's `ATTRIBUTIONS.md` states the condition. <https://github.com/martijnversluis/ChordSheetJS>
 - **alphaTab**: draws and plays scores and phrases. MPL-2.0. <https://alphatab.net>

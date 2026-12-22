@@ -19,6 +19,7 @@ playwright-report/
 .playwright-lock
 
 # Ethereal test-mail account (holds an SMTP password) and pi agent state
+.ethereal
 worker/.ethereal
 .pi/
 *.log

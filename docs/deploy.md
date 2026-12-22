@@ -91,14 +91,13 @@ the public host only.
 
 ## Email
 
-The worker sends mail through `MAIL_PROVIDER`: `cloudflare` in production, `ses`, or
-`development`. Development uses Nodemailer and Ethereal: it saves the account in
-`worker/.ethereal` (or `ETHEREAL_ACCOUNT_FILE`) and logs a preview URL for each mail.
+The worker sends mail through stompbox's `Mailer.layerConfig` using `MAIL_PROVIDER`: `cloudflare`
+in production, `capture` in tests, or `ethereal` in development. Ethereal uses Nodemailer: it saves
+the account in `.ethereal` (or `ETHEREAL_ACCOUNT_FILE`) and logs a preview URL for each mail.
 
 For Cloudflare, set `EMAIL_FROM` and `CLOUDFLARE_EMAIL_API_TOKEN`. Enable the sender's domain
 for Email Sending and give the token `Email Sending: Edit`
 ([Cloudflare's SMTP setup](https://developers.cloudflare.com/email-service/get-started/send-emails/)).
-For SES, the worker uses the AWS SDK credential chain and `AWS_REGION`.
 
 `VITE_ROOT_URL` is the public origin in email links. The cartridge sets it to
 `https://giglist.dfg.rocks`. Roamancer's staged copy rewrites that entry: a root URL that names

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Layer, Option } from "effect"
 import { BunServices } from "@effect/platform-bun"
+import { fileURLToPath } from "node:url"
 import { SMTPServer } from "smtp-server"
 import { RateLimiterError, RateLimiterStore, RateLimitStoreError, type RateLimiter } from "effect/persistence/RateLimiter"
+import { EmailDelivery, Mailer, MailDeliveryError, MailMessage, SmtpSettings } from "@danielfgray/stompbox/mail"
+import { effectTask, type JobInfo, WorkerError } from "@danielfgray/stompbox/worker"
 import { RateLimiterMemory, rateLimiterWithStore } from "../../src/server/services/rateLimiter"
-import { Mailer, MailDeliveryError, MailMessage, SmtpSettings } from "./mailer"
-import { EmailDelivery, QueuedEmail } from "./emailDelivery"
-import { sendEmail } from "../job"
+import { emailKinds, QueuedEmail } from "./kinds"
+
+const templates = fileURLToPath(new URL("../templates", import.meta.url))
 
 const verification: QueuedEmail = {
   options: { to: "player@example.invalid", subject: "Verify your GigList account" },
@@ -14,12 +17,22 @@ const verification: QueuedEmail = {
   variables: { token: "verification-code", verifyLink: "https://giglist.example/verify-email", username: "player", name: null },
 }
 
+const jobInfo = (): JobInfo => ({
+  job: { id: "1", task_identifier: "send_email", attempts: 1, created_at: new Date() },
+  abortSignal: new AbortController().signal,
+})
+
 /** A Mailer that keeps each message it is given in `delivered`. */
-const recording = (delivered: MailMessage[]) => Layer.succeed(Mailer, { send: (message) => Effect.sync(() => { delivered.push(message) }) })
+const recording = (delivered: MailMessage[]) =>
+  Layer.succeed(Mailer, { send: (message) => Effect.sync(() => { delivered.push(message) }) })
 
 /** EmailDelivery with the given Mailer and rate-limit store, for one test. */
 const deliveryWith = (mailer: Layer.Layer<Mailer, MailDeliveryError>, limiter: Layer.Layer<RateLimiter>) =>
-  EmailDelivery.layerNoDeps.pipe(Layer.provide(Layer.mergeAll(mailer, BunServices.layer, limiter)))
+  EmailDelivery.layer({
+    kinds: emailKinds,
+    templates,
+    brand: { projectName: "GigList", legalText: "(C) 2026 GigList" },
+  }).pipe(Layer.provide(Layer.mergeAll(mailer, BunServices.layer, limiter)))
 
 describe("queued email delivery", () => {
   it.effect("renders all account emails through the supplied Mailer", () => {
@@ -69,8 +82,15 @@ describe("queued email delivery", () => {
     const delivered: MailMessage[] = []
     return Effect.gen(function* () {
       const delivery = yield* EmailDelivery
-      const error = yield* Effect.flip(sendEmail(delivery.send)({ ...verification, variables: { token: "missing-link" } }))
-      expect(error._tag).toBe("SchemaError")
+      const context = yield* Effect.context()
+      const task = effectTask(context)(QueuedEmail, (job) => delivery.send(job))
+      const error = yield* Effect.flip(
+        Effect.tryPromise({
+          try: () => task({ ...verification, variables: { token: "missing-link" } }, jobInfo()),
+          catch: (cause) => new WorkerError({ message: "send_email rejected", cause }),
+        }),
+      )
+      expect(String(error.cause)).toContain("SchemaError")
       expect(delivered).toHaveLength(0)
     }).pipe(Effect.provide(deliveryWith(recording(delivered), RateLimiterMemory)))
   })
@@ -79,7 +99,9 @@ describe("queued email delivery", () => {
     const delivered: MailMessage[] = []
     return Effect.gen(function* () {
       const delivery = yield* EmailDelivery
-      yield* sendEmail(delivery.send)(verification)
+      const context = yield* Effect.context()
+      const task = effectTask(context)(QueuedEmail, (job) => delivery.send(job))
+      yield* Effect.promise(() => task(verification, jobInfo()))
       expect(delivered.map((message) => message.to)).toEqual([[verification.options.to]])
     }).pipe(Effect.provide(deliveryWith(recording(delivered), RateLimiterMemory)))
   })
