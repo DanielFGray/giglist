@@ -1,5 +1,30 @@
+diff --git a/dist/charts/score-chart.d.ts b/dist/charts/score-chart.d.ts
+index c0d7e4076b62c7337e820bd9a847aa7a8b65fc8e..063ded7c7c27f4fb2d27a6d918108dcabfc48c3b 100644
+--- a/dist/charts/score-chart.d.ts
++++ b/dist/charts/score-chart.d.ts
+@@ -29,3 +29,20 @@ export type ScoreChart = {
+  * the key they suggest.
+  */
+ export declare function chartFromScore(score: model.Score): ScoreChart | null;
++/**
++ * The score's bars in playing order (`at` is each bar's start in ticks) and its
++ * chords on that timeline.
++ */
++export declare function scoreChords(score: model.Score): {
++    readonly played: ReadonlyArray<{
++        readonly bar: model.MasterBar;
++        readonly at: number;
++        readonly pass: number;
++    }>;
++    readonly chords: ReadonlyArray<{
++        readonly at: number;
++        readonly name: string;
++    }>;
++    readonly key: MusicalKey | null;
++    readonly inferred: boolean;
++};
 diff --git a/dist/charts/score-chart.js b/dist/charts/score-chart.js
-index b060b5449f0a1f883b401463b8921efcfeef8d96..2e330e0fb4406dcac19f89602606097253d7c6ae 100644
+index b060b5449f0a1f883b401463b8921efcfeef8d96..fedd9ad5a0f24267d511db59bdf45520c891939d 100644
 --- a/dist/charts/score-chart.js
 +++ b/dist/charts/score-chart.js
 @@ -1,3 +1,4 @@
@@ -7,7 +32,36 @@ index b060b5449f0a1f883b401463b8921efcfeef8d96..2e330e0fb4406dcac19f896026060972
  import { keyOfChords } from "./lyrics.js";
  import { noteInKey } from "./numeral.js";
  import { TICKS_PER_QUARTER } from "./score-bars.js";
-@@ -106,34 +107,19 @@ function layout(played, chords, lines) {
+@@ -10,15 +11,24 @@ import { spell } from "./spelling.js";
+  * the key they suggest.
+  */
+ export function chartFromScore(score) {
+-    const played = playedBars(score);
+-    const named = namedChords(score, played);
+-    const inferred = new Set(named.map((c) => playedIndexAt(played, c.at))).size < played.length / 2;
+-    const { chords, key } = inferred ? spelledInKey(inferChords(score, played)) : { chords: named, key: keyOf(named) };
++    const { played, chords, key, inferred } = scoreChords(score);
+     const syllables = sungSyllables(score, lyricTrack(score), played);
+     if (chords.length === 0 && syllables.length === 0)
+         return null;
+     return { text: layout(played, chords, breakLines(syllables)), key, inferred, sung: syllables.length > 0 };
+ }
++/**
++ * The score's bars in playing order and its chords on that timeline: the
++ * author's names when they cover at least half the bars, else chords worked out
++ * from the notes.
++ */
++export function scoreChords(score) {
++    const played = playedBars(score);
++    const named = namedChords(score, played);
++    const inferred = new Set(named.map((c) => playedIndexAt(played, c.at))).size < played.length / 2;
++    const { chords, key } = inferred ? spelledInKey(inferChords(score, played)) : { chords: named, key: keyOf(named) };
++    return { played, chords, key, inferred };
++}
+ /** The longest lyric line that fits a phone held upright. */
+ const MAX_LINE = 48;
+ /** Chord-only lines hold four bars, each `BAR_WIDTH` columns wide. */
+@@ -106,34 +116,19 @@ function layout(played, chords, lines) {
      chordLinesBefore(Infinity);
      return out.join("\n");
  }
