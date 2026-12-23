@@ -67,6 +67,7 @@
   ],
   "patchedDependencies": {
     "@danielfgray/stompbox@github:DanielFGray/effect-stompbox#4b063f9": "patches/@danielfgray%2Fstompbox@github%3ADanielFGray%2Feffect-stompbox#4b063f9.patch",
+    "gigbag.js@github:DanielFGray/gigbag#36e4670": "patches/gigbag.js@github%3ADanielFGray%2Fgigbag#36e4670.patch",
     "@coderline/alphatab@1.9.0": "patches/@coderline%2Falphatab@1.9.0.patch",
   },
   "packages": {

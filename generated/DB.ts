@@ -141,6 +141,10 @@ export interface AppPublicBands {
 export interface AppPublicCharts {
   created_at: Generated<Timestamp>
   created_by: Generated<string | null>
+  /**
+   * Null for a chart a person wrote, edited or approved. 'generated': written from a score and untouched. 'unchecked': lyrics added by an agent that nobody checked.
+   */
+  draft: Generated<"generated" | "unchecked" | null>
   id: Generated<string>
   kind: "lyrics" | "score"
   name: string

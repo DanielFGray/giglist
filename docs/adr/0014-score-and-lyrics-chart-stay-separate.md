@@ -4,7 +4,7 @@ status: proposed
 
 # A score and a lyrics chart stay separate, matched line to bars
 
-A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo: the notation editor's undo does not reach the chart. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. None of this is built yet.
+A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo: the notation editor's undo does not reach the chart. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. Draft charts are built; the alignment is not.
 
 ## What a player gets
 
@@ -26,7 +26,7 @@ One row for each lyrics revision that has an alignment, in a new table `app_publ
 | `lines` | JSON: `[{ "start": 0, "end": 24, "bars": [[1, 4], [17, 20]] }, …]` |
 
 - `start` and `end` are a range of the revision's anchor text (the text marks count in) that covers one lyric line, chord-only lines included. Two lines with the same words have different ranges.
-- `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars in the order alphaTab plays them, which is what a player hears while tapping: the list `tickLookup.masterBars` of its `MidiFileGenerator`. Repeats, endings and jumps such as D.S. and coda are followed as alphaTab follows them, and each pass of a bar has its own position. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to that order, such as from an alphaTab upgrade, must convert the stored rows. `chartFromScore` in gigbag does not count this way yet: it drops a second ending that has no repeat close and does not follow jumps. The draft chart is not to be built on its count.
+- `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars in the order alphaTab plays them, which is what a player hears while tapping: the list `tickLookup.masterBars` of its `MidiFileGenerator`. Repeats, endings and jumps such as D.S. and coda are followed as alphaTab follows them, and each pass of a bar has its own position. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to that order, such as from an alphaTab upgrade, must convert the stored rows. `chartFromScore` in gigbag lays the draft chart out in this order through a patch (`patches/`): gigbag as released drops a second ending that has no repeat close and does not follow jumps. Carry the patch forward on a gigbag upgrade until gigbag does this itself.
 - A line has more than one range when the chart writes it once and the song plays it again.
 - A range holds every bar the line sounds in. A line often starts inside a bar, so two neighbouring lines may share that bar.
 - A line with no entry is unmatched. That is allowed.
@@ -44,14 +44,14 @@ Nothing is written. A reader takes the row of the newest revision that has one a
 
 ## When the score gets a new revision
 
-The row keeps naming the revision it was made against. docs/adr/0001 and 0004 treat a re-uploaded file as a new revision of the same score chart, and docs/adr/0008 makes each notation edit one. Neither path is built: an upload today makes a new score chart. Draft charts need the re-upload path.
+The row keeps naming the revision it was made against. docs/adr/0001 and 0004 treat a re-uploaded file as a new revision of the same score chart, and docs/adr/0008 makes each notation edit one. Neither path is built: an upload today makes a new score chart.
 
 - **A notation edit**: the alignment also applies to a later revision when every revision in between came from the editor (it records `changes`) and has the same playing-order list of bars as the one before it. A wrong note can then be fixed without matching again. Nothing new is stored. The comparison cannot see one save that removes a bar and adds another.
 - **A replaced file** (a revision with no recorded `changes`): the alignment is stale, even when the new file has the same number of bars.
 
 A stale alignment is not used with the newer score. The chart reads as before, and the app asks to match it again.
 
-Until the re-upload path exists, a player replaces a score by deleting its chart and uploading another. The delete removes the alignment rows. A generated draft chart stays as it was, is not written again, and has no alignment.
+Until the re-upload path exists, any new score upload to the song counts as replacing its score: a second score, or a new one after a delete. The delete removes the alignment rows.
 
 ## Draft charts
 
@@ -59,7 +59,7 @@ Until the re-upload path exists, a player replaces a score by deleting its chart
 
 | `draft` | Meaning | A replaced score file |
 |---|---|---|
-| `generated` | the app wrote it from the score, and nobody changed it | writes it again |
+| `generated` | the app wrote it from the score, and nobody changed it | writes it again, from the newest upload |
 | `unchecked` | an agent added lyrics, and no person checked them | leaves it |
 | null | a person wrote, edited or approved it | leaves it |
 
@@ -78,5 +78,5 @@ The rule of 2026-11-26 stored each passage once, computed the chart from it, and
 ## Consequences
 
 - No time is stored for a single chord. The chart places it at a character; the alignment places only the line in the score.
-- giglist and `chartFromScore` have to take positions from that one list, so gigbag must export it and use it. Neither is built.
+- giglist and `chartFromScore` have to take positions from that one list. The patched `chartFromScore` uses it; gigbag does not export it yet.
 - A score link (docs/adr/0004) still draws the latest revision of its score. An alignment names one revision. The two can disagree after a score is replaced.

@@ -327,7 +327,7 @@ test.describe("songs", () => {
       // The score's own title names the chart.
       await expect(getPw(page, "score-form-name")).toHaveValue("Blackbird")
       await getPw(page, "score-form-submit").click()
-      await expect(getPw(page, "score-viewer")).toBeVisible({ timeout: 10000 })
+      await expect(getPw(page, "score-form")).toHaveCount(0, { timeout: 10000 })
     }
 
     const untitled = await createSong(page, bandId, { title: "Untitled song", artist: null as unknown as string, tempo_bpm: null as unknown as number })

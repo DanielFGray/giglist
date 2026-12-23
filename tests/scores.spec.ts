@@ -33,7 +33,7 @@ const uploadViaUi = async (page: Page, bandId: string, songId: string, file: str
   await getPw(page, "score-add").click()
   await getPw(page, "score-form-file").setInputFiles(file)
   await getPw(page, "score-form-submit").click()
-  await expect(getPw(page, "score-viewer")).toBeVisible({ timeout: 10000 })
+  await expect(getPw(page, "score-form")).toHaveCount(0, { timeout: 10000 })
   // Adding a chart happens at once; leaving edit mode stores any details the score filled in.
   await getPw(page, "editor-save").click()
   await expect(getPw(page, "song-edit")).toBeVisible({ timeout: 10000 })
@@ -98,6 +98,8 @@ test.describe("scores", () => {
     expect(song.status()).toBe(201)
 
     await page.goto(`/band/${bandId}/songs/${songId}`)
+    // The score has chords, so the song has a draft chart and opens on it.
+    await getPw(page, "chart-view-score").click()
     await expect(getPw(page, "score-viewer")).toHaveAttribute("data-rendered", "true", { timeout: 30000 })
     const progress = getPw(page, "score-progress")
     const position = async () => Number(await progress.inputValue())
@@ -199,35 +201,27 @@ test.describe("scores", () => {
     await expect(getPw(page, "charts-empty")).toBeVisible({ timeout: 10000 })
   })
 
-  test("reads chords over lyrics from the score, which the player corrects and adds beside it", async ({ page, testing }) => {
+  test("a score gives a song a draft chord chart, which the player says looks right", async ({ page, testing }) => {
     await testing.login()
     const { bandId, songId } = await createSong(page)
 
+    await uploadViaUi(page, bandId, songId, new URL("./fixtures/amazing-grace.gp", import.meta.url).pathname)
+    // With both kinds of chart, the page opens on the chord sheets, so the new draft is what the player sees.
+    const chart = getPw(page, "chart").filter({ hasText: "written in G" })
+    await expect(chart).toContainText("Amazing", { timeout: 10000 })
+    await expect(chart.locator('[data-pwid="chart-draft"]')).toContainText("worked out from the notes")
+
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(getPw(page, "song-draft")).toHaveText("Draft chart")
+
     await page.goto(`/band/${bandId}/songs/${songId}`)
-    await getPw(page, "song-edit").click()
-    await getPw(page, "score-add").click()
-    await getPw(page, "score-form-file").setInputFiles(new URL("./fixtures/amazing-grace.gp", import.meta.url).pathname)
+    await getPw(page, "chart-approve").click()
+    await expect(getPw(page, "chart-draft")).toHaveCount(0)
+    await expect(chart).toContainText("Amazing")
 
-    // The file has lyrics, so the chart is offered ticked; it names no chords, so the form says they were worked out.
-    await expect(getPw(page, "score-form-chart")).toBeChecked()
-    await expect(getPw(page, "score-form-chart-inferred")).toBeVisible()
-    await expect(getPw(page, "score-form-chart-key")).toHaveValue("G")
-    const text = getPw(page, "score-form-chart-text")
-    await expect(text).toHaveValue("G       C         D         G\nAmazing grace how sweet the sound")
-
-    await text.fill("G       C         D7        G\nAmazing grace how sweet the sound")
-    await getPw(page, "score-form-submit").click()
-    await getPw(page, "editor-save").click()
-    // With both kinds of chart, the page opens on the chord sheets.
-    await expect(getPw(page, "chart").filter({ hasText: "written in G" })).toContainText("Amazing", { timeout: 10000 })
-    await getPw(page, "chart-view-score").click()
-    await expect(getPw(page, "score-viewer")).toBeVisible({ timeout: 10000 })
-
-    const charts = (await (await page.request.get(`/api/charts/song/${songId}`)).json()) as Array<{ kind: string; name: string; written_key: string | null; source: string | null }>
-    const lyrics = charts.find((c) => c.kind === "lyrics")
-    expect(charts.map((c) => c.kind).toSorted()).toEqual(["lyrics", "score"])
-    expect(lyrics).toMatchObject({ name: "Chords", written_key: "G" })
-    expect(lyrics!.source).toContain("[D7]sweet")
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(getPw(page, "song-row")).toContainText("Score, Chords")
+    await expect(getPw(page, "song-draft")).toHaveCount(0)
   })
 
   test("refuses a file that is not Guitar Pro", async ({ page, testing }) => {

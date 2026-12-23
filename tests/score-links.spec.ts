@@ -17,6 +17,11 @@ const setUp = async (page: Page) => {
   expect(songRes.ok(), `create song failed: ${await songRes.text()}`).toBe(true)
   const songId = (await songRes.json()).id as string
   const scoreChart = await uploadScore(page.request, songId)
+  // The upload writes a draft chord chart. These specs are about the charts they write themselves.
+  const listed = (await (await page.request.get(`/api/charts/song/${songId}`)).json()) as Array<{ id: string; kind: string }>
+  for (const chart of listed.filter((c) => c.kind === "lyrics")) {
+    expect((await page.request.delete(`/api/charts/${chart.id}`)).ok()).toBe(true)
+  }
   return { bandId, songId, scoreId: scoreChart.id as string }
 }
 

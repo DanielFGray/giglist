@@ -48,6 +48,9 @@ export const ChartsApiGroupLive = HttpApiBuilder.group(GigListApi, "charts", (ha
         }),
       ),
     )
+    .handle("approveChart", ({ params: { id } }) =>
+      Charts.use((charts) => charts.approve(id)).pipe(asMember, Effect.catchTags({ ChartRefused: chartRefused })),
+    )
     .handle("deleteChart", ({ params: { id } }) =>
       Charts.use((charts) => charts.remove(id)).pipe(asMember),
     ),

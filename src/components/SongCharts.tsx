@@ -8,6 +8,7 @@ import type { MusicalKey } from "gigbag.js/charts/key"
 import type { ScoreMeta } from "gigbag.js/charts/score-meta"
 import { AddScore } from "./AddScore"
 import { ChartEditor } from "./ChartEditor"
+import { DraftNotice } from "./DraftNotice"
 import { draftDoc, draftPending, startDraft } from "./chart-draft"
 import { NEW_CHART, type ChartEditing } from "./use-chart-drafts"
 import { LyricsChart } from "./LyricsChart"
@@ -87,6 +88,7 @@ export function SongCharts({
         kind: "lyrics",
         name: "New chart",
         written_key: songKey,
+        draft: null,
         revision_id: "",
         source: serializeDoc(draftDoc(newDraft)),
         created_at: new Date(),
@@ -301,6 +303,15 @@ function ChartCard({
       setError(errorMessage(e))
     }
   }
+  const approve = async () => {
+    setError(null)
+    try {
+      await charts.approve(chart.id)
+      await onChanged()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
   const shownError = error ?? editing?.errors[chart.id]
   return (
     <article
@@ -321,6 +332,16 @@ function ChartCard({
           )}
         </h3>
         <div className="flex gap-2">
+          {chart.draft && (
+            <button
+              data-pwid="chart-approve"
+              type="button"
+              onClick={() => void approve()}
+              className="px-3 py-1.5 rounded-md bg-[var(--color-amber-accent)] text-zinc-950 text-xs font-semibold cursor-pointer"
+            >
+              Looks right
+            </button>
+          )}
           {lyrics && !editing && (
             <button
               data-pwid="chart-copy"
@@ -374,6 +395,7 @@ function ChartCard({
           )}
         </div>
       </header>
+      <DraftNotice draft={chart.draft} />
       {lyrics && editing && editing.active === chart.id ? (
         <ChartEditor
           writtenKey={chart.written_key}
