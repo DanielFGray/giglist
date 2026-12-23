@@ -22,6 +22,9 @@ interface FieldDef {
   derive?: (ctx: Ctx) => string;
 }
 
+/** `ops dev db up` writes its values in quotes, which a derived name must not carry along. */
+const databaseName = (c: Ctx) => c.DATABASE_NAME.replace(/^(['"])(.*)\1$/, "$2");
+
 const fields: [string, FieldDef][] = [
   ["NODE_ENV", { default: "development" }],
 
@@ -31,12 +34,12 @@ const fields: [string, FieldDef][] = [
   ["DATABASE_PORT", { default: "5417" }],
   ["DATABASE_NAME", { default: "giglist" }],
 
-  ["DATABASE_OWNER", { derive: (c) => `${c.DATABASE_NAME}_owner` }],
+  ["DATABASE_OWNER", { derive: (c) => `${databaseName(c)}_owner` }],
   [
     "DATABASE_AUTHENTICATOR",
-    { derive: (c) => `alchemy_${c.DATABASE_NAME}_api` },
+    { derive: (c) => `alchemy_${databaseName(c)}_api` },
   ],
-  ["DATABASE_VISITOR", { derive: (c) => `${c.DATABASE_NAME}_visitor` }],
+  ["DATABASE_VISITOR", { derive: (c) => `${databaseName(c)}_visitor` }],
 
   // PORT is the Effect API server. CLIENT_PORT is the Vite dev server the browser
   // talks to. They must differ: both processes bind their own port, and Vite

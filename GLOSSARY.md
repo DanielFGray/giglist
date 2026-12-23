@@ -57,7 +57,7 @@ The bars of a score in the order the player hears them, with repeats, endings an
 _Avoid_: timeline
 
 **Draft chart**:
-A stored lyrics chart that no person has edited or approved: written from a score, or given lyrics by an agent (docs/adr/0014). Unsaved edits in the editor are not a draft chart, and a draft setlist is a setlist status.
+A stored lyrics chart that no person has edited or approved: written from a score, or given lyrics for the app or an agent to match to it (docs/adr/0014). Unsaved edits in the editor are not a draft chart, and a draft setlist is a setlist status.
 _Avoid_: draft (alone), proposal
 
 **Score link**:

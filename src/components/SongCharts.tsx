@@ -7,6 +7,8 @@ import type { NumeralDisplay } from "gigbag.js/charts/numeral"
 import type { MusicalKey } from "gigbag.js/charts/key"
 import type { ScoreMeta } from "gigbag.js/charts/score-meta"
 import { AddScore } from "./AddScore"
+import { AlignPanel } from "./AlignPanel"
+import { MatchLyrics } from "./MatchLyrics"
 import { ChartEditor } from "./ChartEditor"
 import { DraftNotice } from "./DraftNotice"
 import { draftDoc, draftPending, startDraft } from "./chart-draft"
@@ -76,6 +78,9 @@ export function SongCharts({
   // With both a chord sheet and a score, the page shows one of them, so a long song is not one long page.
   const [view, setView] = useState<ChartView>("chords")
   const [addingScore, setAddingScore] = useState(false)
+  const [addingLyrics, setAddingLyrics] = useState(false)
+  // The chart whose lines are being checked against the score.
+  const [matching, setMatching] = useState<string | null>(null)
   const [numeralDisplay, setNumeralDisplay] = useStoredSetting(NUMERAL_DISPLAY)
   const [diagrams, setDiagrams] = useStoredSetting(CHORD_DIAGRAMS)
   const [showChordsAbove, setShowChordsAbove] = useStoredSetting(SHOW_CHORDS_ABOVE)
@@ -172,6 +177,8 @@ export function SongCharts({
           diagrams={diagrams}
           showChordsAbove={showChordsAbove}
           scoreCharts={scoreCharts}
+          matching={matching === chart.id}
+          onMatching={(on) => setMatching(on ? chart.id : null)}
         />
       ))}
       {editing && draftChart && (
@@ -187,9 +194,23 @@ export function SongCharts({
           diagrams={diagrams}
           showChordsAbove={showChordsAbove}
           scoreCharts={scoreCharts}
+          matching={false}
+          onMatching={() => {}}
         />
       )}
-      {!editing ? null : adding ? (
+      {!editing ? null : addingLyrics ? (
+        <MatchLyrics
+          songId={songId}
+          onDone={async (chart) => {
+            await onChanged()
+            setAddingLyrics(false)
+            setView("chords")
+            // The guesses are shown at once, to be checked.
+            setMatching(chart.id)
+          }}
+          onCancel={() => setAddingLyrics(false)}
+        />
+      ) : adding ? (
         <AddLyricsChart
           songId={songId}
           defaultKey={songKey}
@@ -210,7 +231,7 @@ export function SongCharts({
           onCancel={() => setAddingScore(false)}
         />
       ) : (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             data-pwid="chart-blank"
             type="button"
@@ -235,6 +256,16 @@ export function SongCharts({
           >
             Add a score
           </button>
+          {scoreCharts.length > 0 && (
+            <button
+              data-pwid="lyrics-add"
+              type="button"
+              onClick={() => setAddingLyrics(true)}
+              className="px-4 py-2 rounded-md border border-[var(--color-border-subtle)] text-sm text-zinc-300 cursor-pointer"
+            >
+              Paste lyrics
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -252,6 +283,8 @@ function ChartCard({
   diagrams,
   showChordsAbove,
   scoreCharts,
+  matching,
+  onMatching,
 }: {
   chart: ChartInfo
   editing: ChartEditing | null
@@ -264,6 +297,9 @@ function ChartCard({
   showChordsAbove: boolean
   /** The song's score charts: a score link draws from one, and the editor's picker offers them. */
   scoreCharts: ReadonlyArray<ChartInfo>
+  /** True while this chart's lines are checked against the score, in place of its editor and marks. */
+  matching: boolean
+  onMatching: (on: boolean) => void
 }) {
   const [error, setError] = useState<string | null>(null)
   const [annotating, setAnnotating] = useState(false)
@@ -313,6 +349,10 @@ function ChartCard({
     }
   }
   const shownError = error ?? editing?.errors[chart.id]
+  // Charts come oldest first: a later upload replaces the score.
+  const score = scoreCharts.at(-1)
+  // Unsaved edits would be written on text that a tap may change.
+  const matchable = lyrics !== null && score !== undefined && !isNew && !(draft && draftPending(draft))
   return (
     <article
       ref={card}
@@ -373,6 +413,16 @@ function ChartCard({
               Annotate
             </ToggleButton>
           )}
+          {matchable && (
+            <ToggleButton
+              data-pwid="chart-match"
+              isSelected={matching}
+              onChange={onMatching}
+              className="px-3 py-1.5 rounded-md border border-[var(--color-border-subtle)] text-xs text-zinc-300 cursor-pointer outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-[var(--color-amber-accent)] data-[selected]:bg-[var(--color-amber-accent)] data-[selected]:text-zinc-950"
+            >
+              Match to score
+            </ToggleButton>
+          )}
           {lyrics && editing && editing.active !== chart.id && (
             <button
               data-pwid="chart-open"
@@ -396,7 +446,18 @@ function ChartCard({
         </div>
       </header>
       <DraftNotice draft={chart.draft} />
-      {lyrics && editing && editing.active === chart.id ? (
+      {matching && matchable ? (
+        <>
+          <AlignPanel chart={chart} scoreRevisionId={score.revision_id} onChanged={onChanged} />
+          <LyricsChart
+            source={lyrics.source}
+            shownKey={shownKey}
+            tempo={tempo}
+            numeralDisplay={numeralDisplay}
+            scoreCharts={scoreCharts}
+          />
+        </>
+      ) : lyrics && editing && editing.active === chart.id ? (
         <ChartEditor
           writtenKey={chart.written_key}
           draft={draft ?? startDraft(lyrics)}

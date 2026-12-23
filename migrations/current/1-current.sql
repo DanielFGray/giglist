@@ -1,8 +1,8 @@
 /*
  * Draft charts (docs/adr/0007, 0014). A song with a score and no lyrics chart
  * gets a lyrics chart written from the score. `draft` says nobody has vouched
- * for it: 'generated' is rewritten from a newer score, 'unchecked' (lyrics an
- * agent added) is not, and null is a person's chart.
+ * for it: 'generated' is rewritten from a newer score, 'unchecked' (lyrics a
+ * person pasted or an agent added) is not, and null is a person's chart.
  */
 
 alter table app_public.charts add column if not exists draft text;
@@ -10,7 +10,7 @@ alter table app_public.charts drop constraint if exists charts_draft_check;
 alter table app_public.charts add constraint charts_draft_check
   check (draft is null or (draft in ('generated', 'unchecked') and kind = 'lyrics'));
 comment on column app_public.charts.draft is
-  E'Null for a chart a person wrote, edited or approved. ''generated'': written from a score and untouched. ''unchecked'': lyrics added by an agent that nobody checked.';
+  E'Null for a chart a person wrote, edited or approved. ''generated'': written from a score and untouched. ''unchecked'': lyrics that a person pasted or an agent added, which nobody checked.';
 
 grant insert (draft), update (draft) on app_public.charts to :DATABASE_VISITOR;
 
@@ -91,3 +91,48 @@ begin
   end if;
 end;
 $$;
+
+/*
+ * Which bars of a score each line of a lyrics revision goes with
+ * (docs/adr/0014). `lines` is [{start, end, bars: [[from, to]], guess}]: start
+ * and end are a range of the revision's anchor text, bars are inclusive
+ * positions in playing order, and guess is true until a person taps the line.
+ */
+create table if not exists app_public.chart_alignments (
+  revision_id uuid primary key references app_public.chart_revisions on delete cascade,
+  score_revision_id uuid not null references app_public.chart_revisions on delete cascade,
+  lines jsonb not null check (jsonb_typeof(lines) = 'array')
+);
+create index if not exists idx_chart_alignments_score on app_public.chart_alignments (score_revision_id);
+alter table app_public.chart_alignments enable row level security;
+comment on table app_public.chart_alignments is
+  E'Which bars of a score each line of a lyrics chart revision goes with.';
+
+-- Row security on chart_revisions and charts applies inside the subquery, so both
+-- ends must be the member's, on one song.
+drop policy if exists select_revision_visible on app_public.chart_alignments;
+create policy select_revision_visible on app_public.chart_alignments
+  for select using (exists (select 1 from app_public.chart_revisions r where r.id = revision_id));
+drop policy if exists insert_same_song on app_public.chart_alignments;
+create policy insert_same_song on app_public.chart_alignments
+  for insert with check (exists (
+    select 1
+    from app_public.chart_revisions l join app_public.charts lc on lc.id = l.chart_id,
+         app_public.chart_revisions s join app_public.charts sc on sc.id = s.chart_id
+    where l.id = revision_id and s.id = score_revision_id
+      and lc.kind = 'lyrics' and sc.kind = 'score' and lc.song_id = sc.song_id
+  ));
+drop policy if exists update_same_song on app_public.chart_alignments;
+create policy update_same_song on app_public.chart_alignments
+  for update using (exists (select 1 from app_public.chart_revisions r where r.id = revision_id))
+  with check (exists (
+    select 1
+    from app_public.chart_revisions l join app_public.charts lc on lc.id = l.chart_id,
+         app_public.chart_revisions s join app_public.charts sc on sc.id = s.chart_id
+    where l.id = revision_id and s.id = score_revision_id
+      and lc.kind = 'lyrics' and sc.kind = 'score' and lc.song_id = sc.song_id
+  ));
+
+grant select on app_public.chart_alignments to :DATABASE_VISITOR;
+grant insert (revision_id, score_revision_id, lines), update (score_revision_id, lines)
+  on app_public.chart_alignments to :DATABASE_VISITOR;
