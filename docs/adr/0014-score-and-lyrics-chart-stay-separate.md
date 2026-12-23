@@ -4,7 +4,7 @@ status: proposed
 
 # A score and a lyrics chart stay separate, matched line to bars
 
-A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo: the notation editor's undo does not reach the chart. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. Draft charts are built; the alignment is not.
+A song keeps its score and its lyrics chart as two charts, each stored as docs/adr/0002 says, each with its own revisions and its own undo: the notation editor's undo does not reach the chart. The one new stored fact is the **alignment**: which bars of the score each line of the lyrics chart goes with. Draft charts and the alignment are built; the command an agent uses to add lyrics is not.
 
 ## What a player gets
 
@@ -23,16 +23,26 @@ One row for each lyrics revision that has an alignment, in a new table `app_publ
 |---|---|
 | `revision_id` | primary key; the lyrics chart revision the line ranges count in |
 | `score_revision_id` | the score revision the bar numbers count in |
-| `lines` | JSON: `[{ "start": 0, "end": 24, "bars": [[1, 4], [17, 20]] }, …]` |
+| `lines` | JSON: `[{ "start": 0, "end": 24, "bars": [[1, 4], [17, 20]], "guess": true }, …]` |
 
 - `start` and `end` are a range of the revision's anchor text (the text marks count in) that covers one lyric line, chord-only lines included. Two lines with the same words have different ranges.
 - `bars` is one or more inclusive ranges of **playing-order positions**, counted from 1: the bars in the order alphaTab plays them, which is what a player hears while tapping: the list `tickLookup.masterBars` of its `MidiFileGenerator`. Repeats, endings and jumps such as D.S. and coda are followed as alphaTab follows them, and each pass of a bar has its own position. These are not the written bar numbers that a score link uses (docs/adr/0004). A change to that order, such as from an alphaTab upgrade, must convert the stored rows. `chartFromScore` in gigbag lays the draft chart out in this order through a patch (`patches/`): gigbag as released drops a second ending that has no repeat close and does not follow jumps. Carry the patch forward on a gigbag upgrade until gigbag does this itself.
 - A line has more than one range when the chart writes it once and the song plays it again.
 - A range holds every bar the line sounds in. A line often starts inside a bar, so two neighbouring lines may share that bar.
 - A line with no entry is unmatched. That is allowed.
+- `guess` is true while the app's own guess places the line, and false once a person has tapped it. The page says which lines are guesses.
 - Both revisions belong to charts of the same song. Deleting either revision deletes the row. If an older revision of the chart has a row for another score, that row is then the newest, and the chart is matched to that score again. This is intended: the row was made against a score that still exists, and it is carried forward and checked for staleness like any other.
 
-The row names revisions only, because a revision already names its chart. A lyrics revision has one row, so a chart is matched to one score at a time. The row is updated in place: a tap correction changes no words, so it makes no chart revision.
+The row names revisions only, because a revision already names its chart. A lyrics revision has one row, so a chart is matched to one score at a time. The row is updated in place. A tap correction changes no words. It makes a chart revision only when it moves chords, which it does only on an `unchecked` chart (see Placing and correcting).
+
+## Placing and correcting
+
+One server service (`src/server/services/alignments.ts`) matches lyrics to a score; the page and the agent command call it.
+
+- **First guess**: lines are laid on the score in order, using section names, chord patterns that repeat, and the notes of a vocal track when the score has one.
+- **Taps**: the score plays and a person taps as a line starts. A tap moves that line, and the end of the line before it. Other lines stay.
+- **Chords**: the chords of an `unchecked` chart are computed from its words, the alignment and the score, so a correction places them again. A chart that a person wrote, edited or approved keeps its text, and so does a `generated` one: matching it changes the alignment only.
+- **Lines with chords and no words** (an intro or a solo) are not written for pasted lyrics.
 
 ## When the lyrics chart gets a new revision
 
@@ -60,7 +70,7 @@ Until the re-upload path exists, any new score upload to the song counts as repl
 | `draft` | Meaning | A replaced score file |
 |---|---|---|
 | `generated` | the app wrote it from the score, and nobody changed it | writes it again, from the newest upload |
-| `unchecked` | an agent added lyrics, and no person checked them | leaves it |
+| `unchecked` | a person pasted lyrics for the app to match, or an agent added them, and nobody has checked the result | leaves it |
 | null | a person wrote, edited or approved it | leaves it |
 
 A save by a person, or "Looks right", sets null. A mark is not an edit. Writing a generated chart again adds a revision, with its alignment, to the same chart, so marks on it follow (docs/adr/0001). This stored chart is not the same thing as the unsaved edits that the editor holds in the page (`chart-draft.ts`), which the database never sees.
@@ -69,7 +79,7 @@ Lyrics pasted onto a `generated` chart replace its text in a new revision: its w
 
 ## Provisional rules
 
-The coordinator chose these, and the operator has not confirmed them: an untouched draft is written again when its score is replaced; an edited or approved chart never is; an existing chart is never overwritten; any band member approves. These are choices of this record, also unconfirmed: a notation edit that moves no bar keeps the alignment; the `unchecked` state; no stored time for a chord; lyrics replacing the words of a generated chart; more than one bar range for a line; `x4` for a short repeat; a mark not counting as an edit; and an older alignment row applying again after a score is deleted.
+The coordinator chose these, and the operator has not confirmed them: an untouched draft is written again when its score is replaced; an edited or approved chart never is; an existing chart is never overwritten; any band member approves. These are choices of this record, also unconfirmed: a notation edit that moves no bar keeps the alignment; the `unchecked` state; a paste on the page setting it; taps moving the chords of an `unchecked` chart; no stored time for a chord; lyrics replacing the words of a generated chart; more than one bar range for a line; `x4` for a short repeat; a mark not counting as an edit; and an older alignment row applying again after a score is deleted.
 
 ## Rejected alternative: store each passage once
 
