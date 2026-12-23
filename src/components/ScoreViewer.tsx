@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type RefObject } from "react"
 import { scores } from "~/api/client"
 import { selectionLabel } from "gigbag.js/charts/score-bars"
 import { clampZoom } from "gigbag.js/charts/score-zoom"
@@ -22,7 +22,16 @@ type Fetched = { revisionId: string; bytes: Uint8Array } | { revisionId: string;
  * `compact` shortens the score to 40% of the window height and scrolls inside
  * it, so the page below a long score stays within reach.
  */
-export function ScoreViewer({ revisionId, compact = false }: { revisionId: string; compact?: boolean }) {
+export function ScoreViewer({
+  revisionId,
+  compact = false,
+  clock,
+}: {
+  revisionId: string
+  compact?: boolean
+  /** Kept at the player's position, in ms at the score's own tempo whatever the playback speed. */
+  clock?: RefObject<number>
+}) {
   const [fetched, setFetched] = useState<Fetched | null>(null)
 
   useEffect(() => {
@@ -40,7 +49,7 @@ export function ScoreViewer({ revisionId, compact = false }: { revisionId: strin
   const file = fetched?.revisionId === revisionId ? fetched : null
   if (file && "bytes" in file) {
     // alphaTab reads its scroll element once, so a change of `compact` builds the player again.
-    return <LoadedScore key={String(compact)} bytes={file.bytes} compact={compact} />
+    return <LoadedScore key={String(compact)} bytes={file.bytes} compact={compact} clock={clock} />
   }
   return (
     <div data-pwid="score-viewer" data-status={file ? "error" : "loading"} data-rendered={false} className="space-y-3">
@@ -49,7 +58,7 @@ export function ScoreViewer({ revisionId, compact = false }: { revisionId: strin
   )
 }
 
-function LoadedScore({ bytes, compact }: { bytes: Uint8Array; compact: boolean }) {
+function LoadedScore({ bytes, compact, clock }: { bytes: Uint8Array; compact: boolean; clock?: RefObject<number> }) {
   const page = useRef<HTMLDivElement>(null)
   const [zoom, setZoom] = useStoredSetting(SCORE_ZOOM)
   // The player takes `zoom` only when it starts; after that it reports changes through onZoomChange.
@@ -66,6 +75,10 @@ function LoadedScore({ bytes, compact }: { bytes: Uint8Array; compact: boolean }
   })
   const ready = state.status === "ready"
   const track = state.track ?? 0
+  // alphaTab reports the time as heard, which a slower speed stretches.
+  useEffect(() => {
+    if (clock) clock.current = state.positionMs * state.speed
+  }, [clock, state.positionMs, state.speed])
 
   return (
     <div data-pwid="score-viewer" data-status={state.status} data-rendered={state.rendered} className="space-y-3">
