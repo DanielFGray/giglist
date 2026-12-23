@@ -1,8 +1,8 @@
 /*
  * Draft charts (docs/adr/0007, 0014). A song with a score and no lyrics chart
  * gets a lyrics chart written from the score. `draft` says nobody has vouched
- * for it: 'generated' is rewritten from a newer score, 'unchecked' (lyrics an
- * agent added) is not, and null is a person's chart.
+ * for it: 'generated' is rewritten from a newer score, 'unchecked' (lyrics a
+ * person pasted or an agent added) is not, and null is a person's chart.
  */
 
 alter table app_public.charts add column if not exists draft text;
@@ -10,7 +10,7 @@ alter table app_public.charts drop constraint if exists charts_draft_check;
 alter table app_public.charts add constraint charts_draft_check
   check (draft is null or (draft in ('generated', 'unchecked') and kind = 'lyrics'));
 comment on column app_public.charts.draft is
-  E'Null for a chart a person wrote, edited or approved. ''generated'': written from a score and untouched. ''unchecked'': lyrics added by an agent that nobody checked.';
+  E'Null for a chart a person wrote, edited or approved. ''generated'': written from a score and untouched. ''unchecked'': lyrics that a person pasted or an agent added, which nobody checked.';
 
 grant insert (draft), update (draft) on app_public.charts to :DATABASE_VISITOR;
 
