@@ -4,14 +4,14 @@
  * writes the whole chart again and unchanged lines come out unchanged. A chord's
  * time only picks its column; it is stored nowhere.
  */
-import { composeChanges, type Change } from "gigbag.js/charts/changes"
-import { placeChord, removeChord, type ChartDoc, type DocLine } from "gigbag.js/charts/doc"
+import type { Change } from "gigbag.js/charts/changes"
+import type { ChartDoc, DocLine } from "gigbag.js/charts/doc"
 import { isChordName } from "gigbag.js/charts/lyrics"
 import type { BarRange } from "./guess"
 import type { ChartLineRef } from "./lines"
 import type { ScoreTimeline } from "./timeline"
 
-type Chord = { readonly column: number; readonly chord: string }
+type Chord = { readonly at: number; readonly chord: string }
 
 export function placeScoreChords(
   doc: ChartDoc,
@@ -19,25 +19,51 @@ export function placeScoreChords(
   bars: ReadonlyArray<ReadonlyArray<BarRange>>,
   timeline: ScoreTimeline,
 ): { doc: ChartDoc; changes: Array<Change> } {
-  let result = { doc, changes: [] as Array<Change> }
-  const apply = (edit: { doc: ChartDoc; changes: Array<Change> }) => {
-    result = { doc: edit.doc, changes: composeChanges(result.changes, edit.changes) }
-  }
+  const next = [...doc]
+  const changes: Array<Change> = []
   let previous: { chord: string; block: number } | null = null
   for (const [i, ref] of lines.entries()) {
-    const old = result.doc[ref.index] as Extract<DocLine, { kind: "lyrics" }>
+    const old = doc[ref.index] as Extract<DocLine, { kind: "lyrics" }>
     // A line of chords alone is the player's own: it has no words to place a chord on.
     if (old.text.trim() === "") continue
-    for (let c = old.chords.length - 1; c >= 0; c--) apply(removeChord(result.doc, ref.index, c))
     const range = bars[i]![0]
-    if (!range) continue
     const last: string | null = previous && previous.block === ref.block ? previous.chord : null
-    const placed = lineChords(old.text, window(range, bars[i - 1]?.[0], bars[i + 1]?.[0], timeline), timeline, last)
-    for (const { column, chord } of placed) apply(placeChord(result.doc, ref.index, column, chord))
+    const placed: Array<Chord> = range
+      ? lineChords(old.text, window(range, bars[i - 1]?.[0], bars[i + 1]?.[0], timeline), timeline, last)
+      : []
+    next[ref.index] = { ...old, chords: placed }
+    for (const change of chordChanges(ref.start, old.chords, placed)) changes.push(change)
+    if (!range) continue
     const sounding: string | null = placed.at(-1)?.chord ?? last
     previous = sounding === null ? null : { chord: sounding, block: ref.block }
   }
-  return result
+  return { doc: next, changes }
+}
+
+/**
+ * The change set for one line's new chords over the same words, in the chart's
+ * anchor text, where a chord reads `[name]` before its character. Written in one
+ * pass: gigbag's chord edits each rescan the chart, too slow for a whole song.
+ */
+function chordChanges(lineStart: number, before: ReadonlyArray<Chord>, after: ReadonlyArray<Chord>): Array<Change> {
+  const byColumn = (chords: ReadonlyArray<Chord>) =>
+    chords.reduce(
+      (at, { at: column, chord }) => at.set(column, `${at.get(column) ?? ""}[${chord}]`),
+      new Map<number, string>(),
+    )
+  const old = byColumn(before)
+  const next = byColumn(after)
+  const changes: Array<Change> = []
+  // How far the earlier chords have pushed the words along the old text.
+  let shift = 0
+  for (const column of [...new Set([...old.keys(), ...next.keys()])].sort((a, b) => a - b)) {
+    const was = old.get(column) ?? ""
+    const is = next.get(column) ?? ""
+    const from = lineStart + column + shift
+    if (was !== is) changes.push({ from, to: from + was.length, insert: is.length })
+    shift += was.length
+  }
+  return changes
 }
 
 /** The ticks a line sounds in. A bar it shares with a neighbor is split where the singer rests. */
@@ -87,8 +113,8 @@ function lineChords(
     current = name
     const column = columnAt(words, share(Math.max(tick, start)))
     // Two chords cannot share a character: the later one moves right, and is dropped at the end of the line.
-    const free = Math.max(column, (out.at(-1)?.column ?? -1) + 1)
-    if (free < words.length) out.push({ column: free, chord: name })
+    const free = Math.max(column, (out.at(-1)?.at ?? -1) + 1)
+    if (free < words.length) out.push({ at: free, chord: name })
   }
   return out
 }

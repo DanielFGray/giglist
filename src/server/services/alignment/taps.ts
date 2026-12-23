@@ -58,7 +58,9 @@ export function applyTaps(
     )
     const range: BarRange = [from, to]
     if (tap.add) {
-      result[tap.line] = { bars: [...result[tap.line]!.bars, range], guess: false }
+      const { bars } = result[tap.line]!
+      const has = bars.some((r) => r[0] <= range[0] && range[1] <= r[1])
+      result[tap.line] = { bars: has ? bars : [...bars, range], guess: false }
       continue
     }
     result[tap.line] = { bars: [range], guess: false }

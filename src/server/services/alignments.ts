@@ -13,7 +13,7 @@ import { AlignmentEntry, type Alignment, type AlignmentTaps, type LyricsMatch } 
 import { visitorDb, withAuthContext } from "../db"
 import { IdRow } from "../rows"
 import { placeScoreChords } from "./alignment/chords"
-import { guessBars } from "./alignment/guess"
+import { guessBars, MAX_BARS, MAX_LINES } from "./alignment/guess"
 import { chartLines, type ChartLineRef } from "./alignment/lines"
 import { applyTaps, type Placed } from "./alignment/taps"
 import type { ScoreTimeline } from "./alignment/timeline"
@@ -63,13 +63,9 @@ function carried(revisions: ReadonlyArray<typeof RevisionRow.Type>): {
   return { lines, placed, scoreRevision: revisions[at]!.score_revision_id }
 }
 
-// The guess runs in the server, and its time and memory grow with lines times bars. No song comes near these.
-const MAX_LINES = 500
-const MAX_BARS = 2000
-
 const guessed = (lines: ReadonlyArray<ChartLineRef>, timeline: ScoreTimeline) =>
   lines.length > MAX_LINES || timeline.bars.length > MAX_BARS
-    ? Effect.fail(new ChartRejected({ message: "This is too long to match: a song has at most 500 lines and 2000 bars" }))
+    ? Effect.fail(new ChartRejected({ message: `This is too long to match: a song has at most ${MAX_LINES} lines and ${MAX_BARS} bars` }))
     : Effect.sync((): Array<Placed> => guessBars(lines, timeline).map((bars) => ({ bars, guess: bars.length > 0 })))
 
 const entries = (lines: ReadonlyArray<ChartLineRef>, placed: ReadonlyArray<Placed>) =>

@@ -51,7 +51,7 @@ describe("charts and scores over HTTP", () => {
       const match = postJson(member, "/charts/match", { song_id: song.id, lyrics })
       expect((yield* match).status).toBe(400)
       yield* postBytes(member, `/scores?song_id=${song.id}&name=Tab&file_name=amazing-grace.gp`, sung)
-      const endless = yield* postJson(member, "/charts/match", { song_id: song.id, lyrics: "la\n".repeat(501) })
+      const endless = yield* postJson(member, "/charts/match", { song_id: song.id, lyrics: "la\n".repeat(201) })
       expect(endless.status).toBe(400)
 
       // The upload's generated draft takes the lyrics: its words came from the score.
@@ -70,11 +70,10 @@ describe("charts and scores over HTTP", () => {
         taps: [{ line: 1, ms: 9000, add: false }],
       }).pipe(Effect.flatMap(decodeAlignment))
       expect(tapped.lines.map((l) => [l.bars, l.guess])).toEqual([[[[1, 3]], true], [[[4, 4]], false]])
-      // The taps were made on the revision before, when the chords moved.
-      if (tapped.revision_id !== chart.revision_id) {
-        const late = yield* postJson(member, alignmentUrl, { revision_id: chart.revision_id, taps: [] })
-        expect(late.status).toBe(409)
-      }
+      // Bar 3's chord now sits on the first line, so the chart has a new revision and the old one is refused.
+      expect(tapped.revision_id).not.toBe(chart.revision_id)
+      const late = yield* postJson(member, alignmentUrl, { revision_id: chart.revision_id, taps: [] })
+      expect(late.status).toBe(409)
 
       // A person's chart keeps its text: matching it adds only the alignment.
       const own = yield* postJson(member, "/charts", { song_id: song.id, name: "Mine", written_key: "G", pasted }).pipe(
@@ -89,6 +88,12 @@ describe("charts and scores over HTTP", () => {
       yield* postBytes(member, `/scores?song_id=${song.id}&name=New&file_name=sections.gp`, chordsOnly)
       const stale = yield* member.get(`${baseUrl}${alignmentUrl}`).pipe(Effect.flatMap(decodeAlignment))
       expect(stale.stale).toBe(true)
+      // Matching again guesses on the new score: the bars tapped in the old one say nothing about it.
+      const again = yield* postJson(member, alignmentUrl, { revision_id: stale.revision_id, taps: [] }).pipe(
+        Effect.flatMap(decodeAlignment),
+      )
+      expect(again.stale).toBe(false)
+      expect(again.lines.map((l) => l.guess)).toEqual([true, true])
 
       const stranger = yield* signedIn(`match_stranger_${runId}`)
       expect((yield* stranger.get(`${baseUrl}${alignmentUrl}`)).status).toBe(403)
