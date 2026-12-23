@@ -1,6 +1,6 @@
 /**
  * Corrections by ear: the score plays and the person taps as each line starts.
- * A tap moves only its own line, and trims the line before it so the two agree.
+ * A tap moves only its own line, and the end of the line before it so the two agree.
  */
 import type { BarRange } from "./guess"
 import type { ScoreTimeline } from "./timeline"
@@ -66,9 +66,11 @@ export function applyTaps(
     if (!previous) continue
     const midBar = tap.ms - timeline.bars[from - 1]!.ms > SLACK_MS
     const limit = midBar ? from : from - 1
+    // The line before follows the move when the two were next to each other; a solo between them stays.
+    const reaches = (r: BarRange) => r[0] <= from && (r[1] > limit || (old !== undefined && r[1] >= old[0] - 1))
     result[tap.line - 1] = {
       ...previous,
-      bars: previous.bars.map((r): BarRange => (r[0] <= from && r[1] > limit ? [r[0], Math.max(r[0], limit)] : r)),
+      bars: previous.bars.map((r): BarRange => (reaches(r) ? [r[0], Math.max(r[0], limit)] : r)),
     }
   }
   return result

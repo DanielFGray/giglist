@@ -66,6 +66,62 @@ export class ChartInvalid extends S.TaggedError<ChartInvalid, { readonly brand: 
   message: S.String,
 }, { httpApiStatus: 400 }) {}
 
+// --- Alignment: which bars of a score each chart line goes with (docs/adr/0014) ---
+
+/** An inclusive range of bars, as positions in playing order counted from 1. */
+export const BarRange = S.Tuple([S.Int, S.Int])
+
+/** One matched line as `chart_alignments.lines` stores it; `start` and `end` are a range of the revision's anchor text. */
+export const AlignmentEntry = S.Struct({
+  start: S.Int,
+  end: S.Int,
+  bars: S.Array(BarRange),
+  guess: S.Boolean,
+})
+
+/** The alignment of a lyrics chart's newest revision, one entry for each line that can be matched. */
+export const Alignment = S.Struct({
+  chart_id: S.String.check(S.isUUID()),
+  revision_id: S.String.check(S.isUUID()),
+  /** False until the chart has been matched to a score. */
+  matched: S.Boolean,
+  /** True when the score was replaced since the match, so the bars are not to be trusted. */
+  stale: S.Boolean,
+  lines: S.Array(
+    S.Struct({
+      words: S.String,
+      section: S.NullOr(S.String),
+      /** Empty for an unmatched line. */
+      bars: S.Array(BarRange),
+      /** True until a person has tapped the line. */
+      guess: S.Boolean,
+    }),
+  ),
+})
+
+/** Plain lyrics, with section headings if the writer has them, to match to the song's newest score. */
+export const LyricsMatch = S.Struct({
+  song_id: S.String.check(S.isUUID()),
+  lyrics: S.String.pipe(S.check(S.isMinLength(1)), S.check(S.isMaxLength(100000))),
+})
+
+/**
+ * Taps made while the score played, on the lines of `revision_id` (counted
+ * from 0). `ms` is the song time at the score's own tempo. With no taps, the
+ * chart is matched by guess.
+ */
+export const AlignmentTaps = S.Struct({
+  revision_id: S.String.check(S.isUUID()),
+  taps: S.Array(
+    S.Struct({
+      line: S.Int.check(S.isGreaterThanOrEqualTo(0)),
+      ms: S.Finite.check(S.isGreaterThanOrEqualTo(0)),
+      /** Adds bars where the line is sung again, and keeps the ones it has. */
+      add: S.Boolean,
+    }),
+  ).pipe(S.check(S.isMaxLength(1000))),
+})
+
 /** An uploaded file as the raw request or response body. */
 const fileBytes = S.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "application/octet-stream" }))
 
@@ -111,6 +167,29 @@ export const ChartsApiGroup = HttpApiGroup.make("charts")
       params: { id: S.String.check(S.isUUID()) },
       success: Chart,
       error: ChartForbidden,
+    }),
+  )
+  .add(
+    // Matches pasted lyrics to the song's score and writes them as a chart with the score's chords.
+    HttpApiEndpoint.post("matchLyrics", "/match", {
+      payload: LyricsMatch,
+      success: Chart.pipe(HttpApiSchema.status(201)),
+      error: [ChartForbidden, ChartInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("alignment", "/:id/alignment", {
+      params: { id: S.String.check(S.isUUID()) },
+      success: Alignment,
+      error: [ChartForbidden, ChartInvalid],
+    }),
+  )
+  .add(
+    HttpApiEndpoint.post("align", "/:id/alignment", {
+      params: { id: S.String.check(S.isUUID()) },
+      payload: AlignmentTaps,
+      success: Alignment,
+      error: [ChartForbidden, ChartConflict, ChartInvalid],
     }),
   )
   .add(

@@ -4,7 +4,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Effect, Fiber, Schema as S } from "effect"
 import { HttpClientResponse } from "effect/http"
 import { makeWorkerUtils, quickAddJob, runOnce } from "graphile-worker"
-import { Chart } from "../../api/charts"
+import { Alignment, Chart } from "../../api/charts"
 import { OwnerPool } from "@danielfgray/stompbox/visitor"
 import { effectTask } from "@danielfgray/stompbox/worker"
 import { draftChartsFromScores, ScoreDrafter } from "../services/draftChart"
@@ -42,6 +42,56 @@ const runDraftJob = Effect.gen(function* () {
 const decodeChart = HttpClientResponse.schemaBodyJson(Chart)
 
 describe("charts and scores over HTTP", () => {
+  it.effect("pasted lyrics are matched to the score's bars, and taps move one line and its chords", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`match_member_${runId}`)
+      const band = yield* createBand(member, `match-${runId}`)
+      const song = yield* createSong(member, band.id)
+      const lyrics = "Amazing grace how sweet\nthe sound"
+      const match = postJson(member, "/charts/match", { song_id: song.id, lyrics })
+      expect((yield* match).status).toBe(400)
+      yield* postBytes(member, `/scores?song_id=${song.id}&name=Tab&file_name=amazing-grace.gp`, sung)
+
+      // The upload's generated draft takes the lyrics: its words came from the score.
+      const chart = yield* match.pipe(Effect.flatMap(decodeChart))
+      expect(chart).toMatchObject({ name: "Chords", draft: "unchecked" })
+      expect(chart.source).toContain("[G]Amazing")
+      const decodeAlignment = HttpClientResponse.schemaBodyJson(Alignment)
+      const alignmentUrl = `/charts/${chart.id}/alignment`
+      const guessed = yield* member.get(`${baseUrl}${alignmentUrl}`).pipe(Effect.flatMap(decodeAlignment))
+      expect(guessed).toMatchObject({ matched: true, stale: false, revision_id: chart.revision_id })
+      expect(guessed.lines.map((l) => [l.words, l.guess])).toEqual([["Amazing grace how sweet", true], ["the sound", true]])
+
+      // The second line starts at bar 4: it moves there, and the first reaches it.
+      const tapped = yield* postJson(member, alignmentUrl, {
+        revision_id: chart.revision_id,
+        taps: [{ line: 1, ms: 9000, add: false }],
+      }).pipe(Effect.flatMap(decodeAlignment))
+      expect(tapped.lines.map((l) => [l.bars, l.guess])).toEqual([[[[1, 3]], true], [[[4, 4]], false]])
+      // The taps were made on the revision before, when the chords moved.
+      if (tapped.revision_id !== chart.revision_id) {
+        const late = yield* postJson(member, alignmentUrl, { revision_id: chart.revision_id, taps: [] })
+        expect(late.status).toBe(409)
+      }
+
+      // A person's chart keeps its text: matching it adds only the alignment.
+      const own = yield* postJson(member, "/charts", { song_id: song.id, name: "Mine", written_key: "G", pasted }).pipe(
+        Effect.flatMap(decodeChart),
+      )
+      const matched = yield* postJson(member, `/charts/${own.id}/alignment`, { revision_id: own.revision_id, taps: [] }).pipe(
+        Effect.flatMap(decodeAlignment),
+      )
+      expect(matched).toMatchObject({ matched: true, revision_id: own.revision_id })
+
+      // A newer score makes the bars stale.
+      yield* postBytes(member, `/scores?song_id=${song.id}&name=New&file_name=sections.gp`, chordsOnly)
+      const stale = yield* member.get(`${baseUrl}${alignmentUrl}`).pipe(Effect.flatMap(decodeAlignment))
+      expect(stale.stale).toBe(true)
+
+      const stranger = yield* signedIn(`match_stranger_${runId}`)
+      expect((yield* stranger.get(`${baseUrl}${alignmentUrl}`)).status).toBe(403)
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
   it.effect("a score gives a chartless song a draft chord chart, rewritten until a person vouches for it", () =>
     Effect.gen(function* () {
       const member = yield* signedIn(`draft_member_${runId}`)

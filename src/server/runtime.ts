@@ -25,6 +25,7 @@ import { Bands } from "./services/bands"
 import { PublicUsers } from "./services/publicUsers"
 import { Songs } from "./services/songs"
 import { Marks } from "./services/marks"
+import { Alignments } from "./services/alignments"
 import { Charts } from "./services/charts"
 import { ScoreDrafter } from "./services/draftChart"
 import { Setlists } from "./services/setlists"
@@ -105,6 +106,7 @@ export const AppLayer = Layer.mergeAll(
   Songs.layer,
   Marks.layer,
   Charts.layer,
+  Alignments.layer,
   ScoreDrafter.layer,
   Setlists.layer,
   Gigs.layer,

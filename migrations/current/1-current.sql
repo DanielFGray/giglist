@@ -91,3 +91,48 @@ begin
   end if;
 end;
 $$;
+
+/*
+ * Which bars of a score each line of a lyrics revision goes with
+ * (docs/adr/0014). `lines` is [{start, end, bars: [[from, to]], guess}]: start
+ * and end are a range of the revision's anchor text, bars are inclusive
+ * positions in playing order, and guess is true until a person taps the line.
+ */
+create table if not exists app_public.chart_alignments (
+  revision_id uuid primary key references app_public.chart_revisions on delete cascade,
+  score_revision_id uuid not null references app_public.chart_revisions on delete cascade,
+  lines jsonb not null check (jsonb_typeof(lines) = 'array')
+);
+create index if not exists idx_chart_alignments_score on app_public.chart_alignments (score_revision_id);
+alter table app_public.chart_alignments enable row level security;
+comment on table app_public.chart_alignments is
+  E'Which bars of a score each line of a lyrics chart revision goes with.';
+
+-- Row security on chart_revisions and charts applies inside the subquery, so both
+-- ends must be the member's, on one song.
+drop policy if exists select_revision_visible on app_public.chart_alignments;
+create policy select_revision_visible on app_public.chart_alignments
+  for select using (exists (select 1 from app_public.chart_revisions r where r.id = revision_id));
+drop policy if exists insert_same_song on app_public.chart_alignments;
+create policy insert_same_song on app_public.chart_alignments
+  for insert with check (exists (
+    select 1
+    from app_public.chart_revisions l join app_public.charts lc on lc.id = l.chart_id,
+         app_public.chart_revisions s join app_public.charts sc on sc.id = s.chart_id
+    where l.id = revision_id and s.id = score_revision_id
+      and lc.kind = 'lyrics' and sc.kind = 'score' and lc.song_id = sc.song_id
+  ));
+drop policy if exists update_same_song on app_public.chart_alignments;
+create policy update_same_song on app_public.chart_alignments
+  for update using (exists (select 1 from app_public.chart_revisions r where r.id = revision_id))
+  with check (exists (
+    select 1
+    from app_public.chart_revisions l join app_public.charts lc on lc.id = l.chart_id,
+         app_public.chart_revisions s join app_public.charts sc on sc.id = s.chart_id
+    where l.id = revision_id and s.id = score_revision_id
+      and lc.kind = 'lyrics' and sc.kind = 'score' and lc.song_id = sc.song_id
+  ));
+
+grant select on app_public.chart_alignments to :DATABASE_VISITOR;
+grant insert (revision_id, score_revision_id, lines), update (score_revision_id, lines)
+  on app_public.chart_alignments to :DATABASE_VISITOR;

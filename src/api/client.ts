@@ -4,7 +4,7 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
 import { AuthUser as AuthUserSchema, UserEmail as UserEmailSchema } from "./auth"
 import { BandInfo as BandInfoSchema, BandMember as BandMemberSchema, BandInvitation as BandInvitationSchema, PendingInvitation as PendingInvitationSchema, PublicBandProfile as PublicBandProfileSchema, PageTheme as PageThemeSchema } from "./bands"
-import { Chart as ChartSchema } from "./charts"
+import { Alignment as AlignmentSchema, Chart as ChartSchema } from "./charts"
 import { GigListApi } from "./contracts"
 import { Gig as GigSchema, GigEntry as GigEntrySchema } from "./gigs"
 import { FeedbackPayload as FeedbackPayloadSchema } from "./feedback"
@@ -46,6 +46,9 @@ export type BandUpdateData = Parameters<MyBandsClient["updateBand"]>[0]["payload
 
 type ChartsClient = Effect.Success<GigListApiClient>["charts"]
 export type LyricsChartCreateData = Parameters<ChartsClient["createLyricsChart"]>[0]["payload"]
+export type LyricsMatchData = Parameters<ChartsClient["matchLyrics"]>[0]["payload"]
+export type AlignmentTapsData = Parameters<ChartsClient["align"]>[0]["payload"]
+export type AlignmentInfo = S.Schema.Type<typeof AlignmentSchema>
 export type ChartRevisionData = Parameters<ChartsClient["saveRevision"]>[0]["payload"]
 
 type MarksClient = Effect.Success<GigListApiClient>["marks"]
@@ -314,6 +317,15 @@ export const charts = {
 
   saveRevision: (id: string, data: ChartRevisionData) =>
     run(api.pipe(Effect.flatMap((c) => c.charts.saveRevision({ params: { id }, payload: data })))),
+
+  matchLyrics: (data: LyricsMatchData) =>
+    run(api.pipe(Effect.flatMap((c) => c.charts.matchLyrics({ payload: data })))),
+
+  alignment: (id: string) =>
+    run(api.pipe(Effect.flatMap((c) => c.charts.alignment({ params: { id } })))),
+
+  align: (id: string, payload: AlignmentTapsData) =>
+    run(api.pipe(Effect.flatMap((c) => c.charts.align({ params: { id }, payload })))),
 
   approve: (id: string) =>
     run(api.pipe(Effect.flatMap((c) => c.charts.approveChart({ params: { id } })))),

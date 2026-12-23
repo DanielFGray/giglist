@@ -94,6 +94,14 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       return yield* withNewestRevision(charts)
     })
 
+    const get = Effect.fn("Charts.get")(function* (id: string) {
+      // RLS hides another band's chart, so a miss is a 403.
+      const chart = yield* visitorDb.maybe(ChartRow, (k) =>
+        k.selectFrom("app_public.charts").select(CHART_COLUMNS).where("id", "=", id),
+      )
+      return yield* present(yield* Effect.fromOption(chart, notMember))
+    })
+
     const createLyrics = Effect.fn("Charts.createLyrics")(function* (payload: typeof LyricsChartInsert.Type) {
       yield* requireSong(payload.song_id)
       // Both inserts share the request's transaction, so a failed revision leaves no chart.
@@ -221,7 +229,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       return new Uint8Array(file.value.bytes)
     })
 
-    return { listForSong, createLyrics, saveRevision, approve, remove, uploadScore, scoreFile }
+    return { get, listForSong, createLyrics, saveRevision, approve, remove, uploadScore, scoreFile }
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make)

@@ -13,24 +13,34 @@ const MAX_CONCURRENT_DRAFTS = 2
 
 const DraftOutput = S.fromJsonString(S.NullOr(S.Struct({ source: S.String, writtenKey: S.NullOr(musicalKey) })))
 
-const PROGRAM = new URL("./draftFromScore.main.ts", import.meta.url).pathname
+const TimelineOutput = S.fromJsonString(
+  S.Struct({
+    bars: S.Array(S.Struct({ tick: S.Finite, ticks: S.Finite, ms: S.Finite, section: S.NullOr(S.String) })),
+    chords: S.Array(S.Struct({ tick: S.Finite, name: S.String })),
+    key: S.NullOr(musicalKey),
+    melody: S.Array(S.Finite),
+  }),
+)
+
+const PROGRAM = new URL("./readScore.main.ts", import.meta.url).pathname
 
 /**
- * Reads the draft chart of an uploaded, untrusted score in a child process, so
- * that the server keeps answering and a file that costs too much is killed.
- * A file that gives no draft answers null; the reason is logged.
+ * Reads an uploaded, untrusted score in a child process, so that the server
+ * keeps answering and a file that costs too much is killed. It gives the draft
+ * chart, or the timeline that lines are matched to. A file that gives neither
+ * answers null; the reason is logged.
  */
 export class ScoreDrafter extends Context.Service<ScoreDrafter>()("giglist/draftChart/ScoreDrafter", {
   make: Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const permits = yield* Semaphore.make(MAX_CONCURRENT_DRAFTS)
 
-    const none = (reason: string) => Effect.logWarning(`No draft chart: ${reason}`).pipe(Effect.as(null))
+    const none = (reason: string) => Effect.logWarning(`Nothing read from a score: ${reason}`).pipe(Effect.as(null))
 
-    const read = Effect.fnUntraced(
-      function* (bytes: Uint8Array) {
+    const run = Effect.fnUntraced(
+      function* (what: "draft" | "timeline", bytes: Uint8Array) {
         const handle = yield* spawner.spawn(
-          ChildProcess.make(process.execPath, [PROGRAM], {
+          ChildProcess.make(process.execPath, [PROGRAM, what], {
             stdin: Stream.succeed(bytes),
             stderr: "ignore",
             forceKillAfter: "1 second",
@@ -41,20 +51,30 @@ export class ScoreDrafter extends Context.Service<ScoreDrafter>()("giglist/draft
           { concurrency: "unbounded" },
         )
         if (exitCode !== ChildProcessSpawner.ExitCode(0)) return yield* none("the score cannot be read")
-        return yield* S.decodeEffect(DraftOutput)(text.slice(text.lastIndexOf("\n") + 1))
+        return text.slice(text.lastIndexOf("\n") + 1)
       },
       Effect.scoped,
       Effect.timeoutOrElse({ duration: DRAFT_TIMEOUT, orElse: () => none("the score takes too long to read") }),
       Effect.orDie,
     )
 
-    const draft = Effect.fn("ScoreDrafter.draft")(function* (bytes: Uint8Array) {
+    const read = (what: "draft" | "timeline", bytes: Uint8Array) =>
       // A file the upload refuses is not worth a process.
-      if (bytes.length > MAX_SCORE_BYTES || scoreFormat(bytes) === null) return null
-      return yield* permits.withPermit(read(bytes))
+      bytes.length > MAX_SCORE_BYTES || scoreFormat(bytes) === null
+        ? Effect.succeed(null)
+        : permits.withPermit(run(what, bytes))
+
+    const draft = Effect.fn("ScoreDrafter.draft")(function* (bytes: Uint8Array) {
+      const out = yield* read("draft", bytes)
+      return out === null ? null : yield* S.decodeEffect(DraftOutput)(out).pipe(Effect.orDie)
     })
 
-    return { draft }
+    const timeline = Effect.fn("ScoreDrafter.timeline")(function* (bytes: Uint8Array) {
+      const out = yield* read("timeline", bytes)
+      return out === null ? null : yield* S.decodeEffect(TimelineOutput)(out).pipe(Effect.orDie)
+    })
+
+    return { draft, timeline }
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(BunServices.layer))

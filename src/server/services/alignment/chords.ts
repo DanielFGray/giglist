@@ -34,7 +34,7 @@ export function placeScoreChords(
     const last: string | null = previous && previous.block === ref.block ? previous.chord : null
     const placed = lineChords(old.text, window(range, bars[i - 1]?.[0], bars[i + 1]?.[0], timeline), timeline, last)
     for (const { column, chord } of placed) apply(placeChord(result.doc, ref.index, column, chord))
-    const sounding = placed.at(-1)?.chord ?? last
+    const sounding: string | null = placed.at(-1)?.chord ?? last
     previous = sounding === null ? null : { chord: sounding, block: ref.block }
   }
   return result

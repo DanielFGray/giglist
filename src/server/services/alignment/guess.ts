@@ -31,7 +31,7 @@ const UNSUNG = /^(intro|outro|solo|interlude|instrumental|break|coda)\b/
 
 /** Melody notes starting in each bar, indexed by position. */
 function notesPerBar(timeline: ScoreTimeline): Array<number> {
-  const counts = new Array<number>(timeline.bars.length + 1).fill(0)
+  const counts = Array.from({ length: timeline.bars.length + 1 }, () => 0)
   let bar = 0
   for (const tick of timeline.melody) {
     while (bar + 1 < timeline.bars.length && timeline.bars[bar + 1]!.tick <= tick) bar++
@@ -70,7 +70,7 @@ export function guessBars(
   const count = lines.length
   if (n === 0 || count === 0) return lines.map(() => [])
   const sections = scoreSections(timeline)
-  const sectionAt = new Array<Section>(n + 1)
+  const sectionAt = Array.from<Section>({ length: n + 1 })
   for (const section of sections) for (let i = section.from; i <= section.to; i++) sectionAt[i] = section
   const notes = notesPerBar(timeline)
   const sung = timeline.melody.length > 0
@@ -81,7 +81,7 @@ export function guessBars(
   const expected = singable / count
   const maxLen = Math.min(n, Math.max(8, Math.ceil(2 * expected)))
   const noteSum = notes.reduce<Array<number>>((sums, x) => [...sums, (sums.at(-1) ?? 0) + x], [])
-  const gap = new Array<number>(n + 1).fill(0)
+  const gap = Array.from({ length: n + 1 }, () => 0)
   // What leaving a bar without a line costs: much when the chart should have words for it.
   for (let i = 1; i <= n; i++) {
     const skip = again.has(sectionAt[i]!) ? 0.02 : sung ? notes[i]! * 1.2 + 0.05 : unsung(i) ? 0.02 : 0.5
@@ -118,8 +118,8 @@ export function guessBars(
   }
 
   // best[line][to]: the cheapest placing of the lines through `line` with that line ending at bar `to`.
-  const best = lines.map(() => new Array<number>(n + 1).fill(Infinity))
-  const back = lines.map(() => new Array<{ from: number; prev: number }>(n + 1))
+  const best = lines.map(() => Array.from({ length: n + 1 }, () => Infinity))
+  const back = lines.map(() => Array.from<{ from: number; prev: number }>({ length: n + 1 }))
   for (let line = 0; line < count; line++) {
     // The cheapest previous end before `from`, with the bars between counted as skipped.
     let prefix = line === 0 ? 0 : Infinity
@@ -157,7 +157,7 @@ export function guessBars(
       end = to
     }
   }
-  const placed = new Array<BarRange | null>(count).fill(null)
+  const placed = Array.from({ length: count }, (): BarRange | null => null)
   for (let line = count - 1; line >= 0 && end > 0; line--) {
     const step = back[line]![end]!
     placed[line] = [step.from, end]
@@ -203,7 +203,10 @@ function addRepeats(
         s.from < free.from &&
         s.name !== null &&
         kind(s.name) === kind(free.name!) &&
-        lines.some((l, i) => l.section !== null && kind(l.section) === kind(s.name!) && placed[i]?.[0]! >= s.from && placed[i]![0] <= s.to),
+        lines.some((l, i) => {
+          const at = placed[i]?.[0]
+          return at !== undefined && at >= s.from && at <= s.to && l.section !== null && kind(l.section) === kind(s.name!)
+        }),
     )
     if (!home) continue
     for (const [i, line] of lines.entries()) {
