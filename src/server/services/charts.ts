@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto"
 import { Context, Effect, Layer, Schema as S, Struct } from "effect"
+import { sql } from "kysely"
 import { visitorDb } from "../db"
 import { IdRow } from "../rows"
 import { explains } from "gigbag.js/charts/changes"
 import { anchorText, parseDoc } from "gigbag.js/charts/doc"
 import { guessKey, importPasted } from "gigbag.js/charts/lyrics"
 import { MAX_SCORE_BYTES, scoreFormat } from "gigbag.js/charts/score-file"
+import { draftFromScore } from "./draftChart"
 import { Chart, type ChartRevisionInsert, type LyricsChartInsert, type ScoreUploadQuery } from "../../api/charts"
 
 export class ChartRefused extends S.TaggedError<ChartRefused, { readonly brand: unique symbol }>()("ChartRefused", {
@@ -21,7 +23,10 @@ export class ChartRejected extends S.TaggedError<ChartRejected, { readonly brand
   message: S.String,
 }) {}
 
-const CHART_COLUMNS = ["id", "song_id", "kind", "name", "written_key", "created_at"] as const
+/** alphaTab could not read a stored score, so no chart is written from it. */
+class ScoreUnreadable extends S.TaggedError<ScoreUnreadable, { readonly brand: unique symbol }>()("ScoreUnreadable", { cause: S.Defect() }) {}
+
+const CHART_COLUMNS = ["id", "song_id", "kind", "name", "written_key", "draft", "created_at"] as const
 
 /** A chart as its table holds it; the wire shape adds the newest revision's id and text. */
 const ChartRow = S.Struct(Struct.omit(Chart.fields, ["revision_id", "source"]))
@@ -76,6 +81,14 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
     /** The chart as the wire shape, with its newest revision. */
     const present = (chart: ChartRow) => withNewestRevision([chart]).pipe(Effect.map(([created]) => created))
 
+    /** Clears the chart's draft label. */
+    const vouch = Effect.fnUntraced(function* (id: string) {
+      const chart = yield* visitorDb.maybe(ChartRow, (k) =>
+        k.updateTable("app_public.charts").set({ draft: null }).where("id", "=", id).returning(CHART_COLUMNS),
+      )
+      return yield* Effect.fromOption(chart, notMember)
+    })
+
     const listForSong = Effect.fn("Charts.listForSong")(function* (songId: string) {
       yield* requireSong(songId)
       const charts = yield* visitorDb.all(ChartRow, (k) =>
@@ -117,7 +130,9 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       if (found._tag === "None") return yield* notMember()
       const chart = found.value
       if (chart.kind !== "lyrics") return yield* new ChartRejected({ message: "Only a lyrics chart is edited here" })
-      const [newest] = yield* withNewestRevision([chart])
+      // A person's edit ends the draft. Writing this first locks the chart, so a newer score cannot rewrite it under the save; a refused save rolls it back.
+      const vouched = yield* vouch(id)
+      const [newest] = yield* withNewestRevision([vouched])
       if (!newest || newest.revision_id !== payload.parent_id || newest.source === null) {
         return yield* new ChartRevisionConflict({
           message: "The chart changed since you opened it",
@@ -139,12 +154,33 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           changes: payload.changes === null ? null : JSON.stringify(payload.changes),
         }),
       )
-      return yield* present(chart)
+      return yield* present(vouched)
+    })
+
+    /** Says a person has checked the chart: "Looks right". */
+    const approve = Effect.fn("Charts.approve")(function* (id: string) {
+      // RLS hides another band's chart, so its update finds no row.
+      return yield* present(yield* vouch(id))
     })
 
     const remove = Effect.fn("Charts.remove")(function* (id: string) {
       // RLS limits the delete to charts on the caller's songs.
       yield* visitorDb.exec((k) => k.deleteFrom("app_public.charts").where("id", "=", id))
+    })
+
+    /** Writes the song's draft chart from a new score (docs/adr/0014). A file that cannot be read is still stored. */
+    const writeDraft = Effect.fnUntraced(function* (revisionId: string, payload: Uint8Array) {
+      const draft = yield* Effect.try({ try: () => draftFromScore(payload), catch: (cause) => new ScoreUnreadable({ cause }) }).pipe(
+        Effect.catchTag("ScoreUnreadable", ({ cause }) =>
+          Effect.logWarning("No draft chart: the score cannot be read", cause).pipe(Effect.as(null)),
+        ),
+      )
+      if (draft === null) return
+      yield* visitorDb.exec((k) =>
+        k.selectNoFrom(
+          sql`app_public.write_draft_chart(${revisionId}, ${draft.source}, ${draft.writtenKey})`.as("written"),
+        ),
+      )
     })
 
     /** Stores a Guitar Pro file byte for byte as a new score chart's only revision. */
@@ -176,6 +212,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           .returning("id"),
       )
       yield* visitorDb.exec((k) => k.insertInto("app_public.score_files").values({ revision_id: revision.id, bytes }))
+      yield* writeDraft(revision.id, payload)
       return yield* present(chart)
     })
 
@@ -188,7 +225,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       return new Uint8Array(file.value.bytes)
     })
 
-    return { listForSong, createLyrics, saveRevision, remove, uploadScore, scoreFile }
+    return { listForSong, createLyrics, saveRevision, approve, remove, uploadScore, scoreFile }
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make)

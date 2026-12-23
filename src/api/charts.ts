@@ -17,6 +17,8 @@ export const Chart = S.Struct({
   kind: ChartKind,
   name: S.String,
   written_key: S.NullOr(musicalKey),
+  /** Set while nobody has vouched for a chart written from a score (docs/adr/0014); null otherwise. */
+  draft: S.NullOr(S.Literals(["generated", "unchecked"])),
   revision_id: S.String.check(S.isUUID()),
   source: S.NullOr(S.String),
   created_at: S.Date,
@@ -101,6 +103,14 @@ export const ChartsApiGroup = HttpApiGroup.make("charts")
         ChartConflict,
         ChartInvalid,
       ],
+    }),
+  )
+  .add(
+    // "Looks right": the chart is no longer a draft.
+    HttpApiEndpoint.post("approveChart", "/:id/approve", {
+      params: { id: S.String.check(S.isUUID()) },
+      success: Chart,
+      error: ChartForbidden,
     }),
   )
   .add(

@@ -54,6 +54,11 @@ export class Songs extends Context.Service<Songs>()("giglist/songs", {
               from app_public.charts c where c.song_id = s.id
             ), '[]'::json)`.as("chart_kinds"),
           )
+          .select(
+            sql<boolean>`exists (
+              select 1 from app_public.charts c where c.song_id = s.id and c.draft is not null
+            )`.as("draft_chart"),
+          )
           .where("s.band_id", "=", bandId),
       )
     })

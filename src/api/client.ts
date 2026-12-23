@@ -315,6 +315,9 @@ export const charts = {
   saveRevision: (id: string, data: ChartRevisionData) =>
     run(api.pipe(Effect.flatMap((c) => c.charts.saveRevision({ params: { id }, payload: data })))),
 
+  approve: (id: string) =>
+    run(api.pipe(Effect.flatMap((c) => c.charts.approveChart({ params: { id } })))),
+
   remove: (id: string) =>
     run(api.pipe(Effect.flatMap((c) => c.charts.deleteChart({ params: { id } })))),
 }

@@ -87,6 +87,7 @@ export function SongCharts({
         kind: "lyrics",
         name: "New chart",
         written_key: songKey,
+        draft: null,
         revision_id: "",
         source: serializeDoc(draftDoc(newDraft)),
         created_at: new Date(),
@@ -301,6 +302,15 @@ function ChartCard({
       setError(errorMessage(e))
     }
   }
+  const approve = async () => {
+    setError(null)
+    try {
+      await charts.approve(chart.id)
+      await onChanged()
+    } catch (e) {
+      setError(errorMessage(e))
+    }
+  }
   const shownError = error ?? editing?.errors[chart.id]
   return (
     <article
@@ -321,6 +331,16 @@ function ChartCard({
           )}
         </h3>
         <div className="flex gap-2">
+          {chart.draft && (
+            <button
+              data-pwid="chart-approve"
+              type="button"
+              onClick={() => void approve()}
+              className="px-3 py-1.5 rounded-md bg-[var(--color-amber-accent)] text-zinc-950 text-xs font-semibold cursor-pointer"
+            >
+              Looks right
+            </button>
+          )}
           {lyrics && !editing && (
             <button
               data-pwid="chart-copy"
@@ -374,6 +394,13 @@ function ChartCard({
           )}
         </div>
       </header>
+      {chart.draft && (
+        <p data-pwid="chart-draft" className="text-sm text-amber-300">
+          {chart.draft === "generated"
+            ? "Draft, worked out from the notes. Check it against a recording."
+            : "Draft. Nobody has checked these lyrics yet."}
+        </p>
+      )}
       {lyrics && editing && editing.active === chart.id ? (
         <ChartEditor
           writtenKey={chart.written_key}

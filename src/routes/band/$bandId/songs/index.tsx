@@ -227,6 +227,11 @@ function SongList({ bandId, songs: rows }: { bandId: string; songs: ReadonlyArra
               <span className="text-sm text-zinc-400 tabular-nums">{formatDuration(song.duration_seconds)}</span>
             )}
             <span className="text-xs text-zinc-500">{chartsLabel(song.chart_kinds)}</span>
+            {song.draft_chart && (
+              <span data-pwid="song-draft" className="ml-2 text-xs text-amber-300">
+                Draft chart
+              </span>
+            )}
           </Link>
         </li>
       ))}

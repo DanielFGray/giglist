@@ -6,7 +6,7 @@ status: proposed
 
 A song with a score and no lyrics chart gets a chart of chords over lyrics, written from the score and stored at once as a draft chart. It is a separate lyrics chart in the key the chords suggest, and nobody has to see it before it is stored. docs/adr/0014 says how it stays apart from the score, how its lines are matched to bars, and when it is written again.
 
-This replaces the earlier rule, under which the "Add a score" form offered the text, the player corrected it, set its key and added it, and nothing was stored that the player did not see. The app still does that: the draft chart is not built yet. `gigbag/src/charts/score-chart.ts` writes the text and `gigbag/src/charts/score-chords.ts` works out chords.
+This replaces the earlier rule, under which the "Add a score" form offered the text, the player corrected it, set its key and added it, and nothing was stored that the player did not see. The server writes the draft in the upload's own transaction, and the worker writes it for songs that already had a score (`src/server/services/draftChart.ts`). A file alphaTab cannot read is stored with no draft. `gigbag/src/charts/score-chart.ts` writes the text and `gigbag/src/charts/score-chords.ts` works out chords.
 
 ## Where the chords come from
 

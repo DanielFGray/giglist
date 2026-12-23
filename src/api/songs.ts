@@ -58,6 +58,8 @@ export const SongInsert = S.Struct({
 export const SongListItem = S.Struct({
   ...Song.fields,
   chart_kinds: S.Array(ChartKind),
+  /** True when a chart of the song is a draft nobody has checked. */
+  draft_chart: S.Boolean,
 })
 
 /**
