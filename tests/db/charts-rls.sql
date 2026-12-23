@@ -169,3 +169,19 @@ begin
   end;
 end $$;
 rollback;
+
+-- An alignment joins a lyrics revision to a score revision of the same song (docs/adr/0014).
+begin;
+select pg_temp.as_user('ana_session');
+do $$
+declare
+  v_revision uuid := '00000000-0000-0000-0000-0000000000f2';
+begin
+  begin
+    insert into app_public.chart_alignments (revision_id, score_revision_id, lines) values (v_revision, v_revision, '[]');
+    raise exception 'FAIL: a lyrics revision stood in for a score';
+  exception when insufficient_privilege then
+    perform pg_temp.check(true, 'an alignment needs a score revision of the same song');
+  end;
+end $$;
+rollback;
