@@ -1,0 +1,55 @@
+diff --git a/dist/charts/score-chart.js b/dist/charts/score-chart.js
+index b060b5449f0a1f883b401463b8921efcfeef8d96..2e330e0fb4406dcac19f89602606097253d7c6ae 100644
+--- a/dist/charts/score-chart.js
++++ b/dist/charts/score-chart.js
+@@ -1,3 +1,4 @@
++import { midi } from "@coderline/alphatab";
+ import { keyOfChords } from "./lyrics.js";
+ import { noteInKey } from "./numeral.js";
+ import { TICKS_PER_QUARTER } from "./score-bars.js";
+@@ -106,34 +107,19 @@ function layout(played, chords, lines) {
+     chordLinesBefore(Infinity);
+     return out.join("\n");
+ }
+-/** The master bars in playing order: one level of repeats, with alternate endings. */
++/** The master bars in the order alphaTab plays them; `pass` counts a bar's earlier soundings, which picks its lyric line. */
+ function playedBars(score) {
+-    const bars = score.masterBars;
+-    const out = [];
++    const generator = new midi.MidiFileGenerator(score, null, new midi.AlphaSynthMidiFileHandler(new midi.MidiFile()));
++    generator.generate();
++    const passes = new Map();
+     let at = 0;
+-    let start = 0;
+-    let pass = 0;
+-    for (let i = 0; i < bars.length; i++) {
+-        const bar = bars[i];
+-        if (bar.isRepeatStart && i !== start) {
+-            start = i;
+-            pass = 0;
+-        }
+-        const skipped = bar.alternateEndings !== 0 && (bar.alternateEndings & (1 << pass)) === 0;
+-        if (!skipped) {
+-            out.push({ bar, at, pass });
+-            at += bar.calculateDuration();
+-        }
+-        if (bar.repeatCount > 0 && pass < bar.repeatCount - 1) {
+-            pass++;
+-            i = start - 1;
+-        }
+-        else if (bar.repeatCount > 0) {
+-            pass = 0;
+-            start = i + 1;
+-        }
+-    }
+-    return out;
++    return generator.tickLookup.masterBars.map(({ masterBar: bar }) => {
++        const pass = passes.get(bar.index) ?? 0;
++        passes.set(bar.index, pass + 1);
++        const played = { bar, at, pass };
++        at += bar.calculateDuration();
++        return played;
++    });
+ }
+ /** The chords the author named, on any track, in playing order; the first one wins a shared tick. */
+ function namedChords(score, played) {
