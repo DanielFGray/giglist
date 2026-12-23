@@ -51,6 +51,8 @@ describe("charts and scores over HTTP", () => {
       const match = postJson(member, "/charts/match", { song_id: song.id, lyrics })
       expect((yield* match).status).toBe(400)
       yield* postBytes(member, `/scores?song_id=${song.id}&name=Tab&file_name=amazing-grace.gp`, sung)
+      const endless = yield* postJson(member, "/charts/match", { song_id: song.id, lyrics: "la\n".repeat(501) })
+      expect(endless.status).toBe(400)
 
       // The upload's generated draft takes the lyrics: its words came from the score.
       const chart = yield* match.pipe(Effect.flatMap(decodeChart))

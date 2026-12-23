@@ -63,8 +63,14 @@ function carried(revisions: ReadonlyArray<typeof RevisionRow.Type>): {
   return { lines, placed, scoreRevision: revisions[at]!.score_revision_id }
 }
 
-const guessed = (lines: ReadonlyArray<ChartLineRef>, timeline: ScoreTimeline): Array<Placed> =>
-  guessBars(lines, timeline).map((bars) => ({ bars, guess: bars.length > 0 }))
+// The guess runs in the server, and its time and memory grow with lines times bars. No song comes near these.
+const MAX_LINES = 500
+const MAX_BARS = 2000
+
+const guessed = (lines: ReadonlyArray<ChartLineRef>, timeline: ScoreTimeline) =>
+  lines.length > MAX_LINES || timeline.bars.length > MAX_BARS
+    ? Effect.fail(new ChartRejected({ message: "This is too long to match: a song has at most 500 lines and 2000 bars" }))
+    : Effect.sync((): Array<Placed> => guessBars(lines, timeline).map((bars) => ({ bars, guess: bars.length > 0 })))
 
 const entries = (lines: ReadonlyArray<ChartLineRef>, placed: ReadonlyArray<Placed>) =>
   JSON.stringify(
@@ -188,7 +194,7 @@ export class Alignments extends Context.Service<Alignments>()("giglist/alignment
       const timeline = yield* readTimeline(score.bytes)
       const pasted = chartLines(importPasted(payload.lyrics, timeline.key))
       if (pasted.lines.length === 0) return yield* new ChartRejected({ message: "There are no lines of lyrics here" })
-      const placed = guessed(pasted.lines, timeline)
+      const placed = yield* guessed(pasted.lines, timeline)
       const source = serializeDoc(
         placeScoreChords(
           pasted.doc,
@@ -254,7 +260,7 @@ export class Alignments extends Context.Service<Alignments>()("giglist/alignment
       const timeline = yield* readTimeline(before.score.bytes)
       // Bars counted in another file say nothing about this one.
       const usable = before.scoreRevision === before.score.revisionId
-      const start = usable ? before.placed : guessed(before.lines, timeline)
+      const start = usable ? before.placed : yield* guessed(before.lines, timeline)
       const placed = applyTaps(start, payload.taps, timeline)
       return yield* withAuthContext(
         Effect.gen(function* () {

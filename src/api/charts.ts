@@ -102,7 +102,7 @@ export const Alignment = S.Struct({
 /** Plain lyrics, with section headings if the writer has them, to match to the song's newest score. */
 export const LyricsMatch = S.Struct({
   song_id: S.String.check(S.isUUID()),
-  lyrics: S.String.pipe(S.check(S.isMinLength(1)), S.check(S.isMaxLength(100000))),
+  lyrics: S.String.pipe(S.check(S.isMinLength(1)), S.check(S.isMaxLength(20000))),
 })
 
 /**
