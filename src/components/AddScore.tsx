@@ -2,7 +2,7 @@ import { useState } from "react"
 import { scores } from "~/api/client"
 import { MAX_SCORE_BYTES, chartNameFromFile, scoreFormat } from "gigbag.js/charts/score-file"
 import { scoreMeta, type ScoreMeta } from "gigbag.js/charts/score-meta"
-import type { ScoreChart } from "gigbag.js/charts/score-chart"
+import type { model } from "@coderline/alphatab"
 import { SubmitButton, TextField, errorMessage } from "./form"
 
 /**
@@ -38,9 +38,10 @@ export function AddScore({
     if (picked.size > MAX_SCORE_BYTES) return setError("That file is too large for a score")
     const bytes = new Uint8Array(await picked.arrayBuffer())
     if (scoreFormat(bytes) === null) return setError("That is not a Guitar Pro file (.gp, .gp3, .gp4, .gp5 or .gpx)")
-    const read = await readScore(bytes)
-    setFile({ name: picked.name, bytes, meta: read?.meta ?? null })
-    setName((current) => current || read?.meta.title || chartNameFromFile(picked.name))
+    const score = await loadScore(bytes)
+    const meta = score && scoreMeta(score)
+    setFile({ name: picked.name, bytes, meta })
+    setName((current) => current || meta?.title || chartNameFromFile(picked.name))
   }
 
   const submit = async (event: React.FormEvent) => {
@@ -97,16 +98,11 @@ export function AddScore({
   )
 }
 
-/**
- * The file's title, artist and tempo, and its chords and lyrics as chords over
- * lyrics, or null when alphaTab cannot read it. alphaTab is large, so it and
- * the reader that walks its model load on demand.
- */
-export async function readScore(bytes: Uint8Array): Promise<{ meta: ScoreMeta; chart: ScoreChart | null } | null> {
+/** The file as alphaTab reads it, or null when it cannot. alphaTab is large, so it loads on demand. */
+export async function loadScore(bytes: Uint8Array): Promise<model.Score | null> {
   try {
-    const [{ importer, Settings }, { chartFromScore }] = await Promise.all([import("@coderline/alphatab"), import("gigbag.js/charts/score-chart")])
-    const score = importer.ScoreLoader.loadScoreFromBytes(bytes, new Settings())
-    return { meta: scoreMeta(score), chart: chartFromScore(score) }
+    const { importer, Settings } = await import("@coderline/alphatab")
+    return importer.ScoreLoader.loadScoreFromBytes(bytes, new Settings())
   } catch {
     return null
   }

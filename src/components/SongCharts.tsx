@@ -8,6 +8,7 @@ import type { MusicalKey } from "gigbag.js/charts/key"
 import type { ScoreMeta } from "gigbag.js/charts/score-meta"
 import { AddScore } from "./AddScore"
 import { ChartEditor } from "./ChartEditor"
+import { DraftNotice } from "./DraftNotice"
 import { draftDoc, draftPending, startDraft } from "./chart-draft"
 import { NEW_CHART, type ChartEditing } from "./use-chart-drafts"
 import { LyricsChart } from "./LyricsChart"
@@ -394,13 +395,7 @@ function ChartCard({
           )}
         </div>
       </header>
-      {chart.draft && (
-        <p data-pwid="chart-draft" className="text-sm text-amber-300">
-          {chart.draft === "generated"
-            ? "Draft, worked out from the notes. Check it against a recording."
-            : "Draft. Nobody has checked these lyrics yet."}
-        </p>
-      )}
+      <DraftNotice draft={chart.draft} />
       {lyrics && editing && editing.active === chart.id ? (
         <ChartEditor
           writtenKey={chart.written_key}

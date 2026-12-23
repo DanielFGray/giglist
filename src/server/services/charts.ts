@@ -7,7 +7,7 @@ import { explains } from "gigbag.js/charts/changes"
 import { anchorText, parseDoc } from "gigbag.js/charts/doc"
 import { guessKey, importPasted } from "gigbag.js/charts/lyrics"
 import { MAX_SCORE_BYTES, scoreFormat } from "gigbag.js/charts/score-file"
-import { draftFromScore } from "./draftChart"
+import type { DraftChart } from "./draftFromScore"
 import { Chart, type ChartRevisionInsert, type LyricsChartInsert, type ScoreUploadQuery } from "../../api/charts"
 
 export class ChartRefused extends S.TaggedError<ChartRefused, { readonly brand: unique symbol }>()("ChartRefused", {
@@ -22,9 +22,6 @@ export class ChartRevisionConflict extends S.TaggedError<ChartRevisionConflict, 
 export class ChartRejected extends S.TaggedError<ChartRejected, { readonly brand: unique symbol }>()("ChartRejected", {
   message: S.String,
 }) {}
-
-/** alphaTab could not read a stored score, so no chart is written from it. */
-class ScoreUnreadable extends S.TaggedError<ScoreUnreadable, { readonly brand: unique symbol }>()("ScoreUnreadable", { cause: S.Defect() }) {}
 
 const CHART_COLUMNS = ["id", "song_id", "kind", "name", "written_key", "draft", "created_at"] as const
 
@@ -168,23 +165,16 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       yield* visitorDb.exec((k) => k.deleteFrom("app_public.charts").where("id", "=", id))
     })
 
-    /** Writes the song's draft chart from a new score (docs/adr/0014). A file that cannot be read is still stored. */
-    const writeDraft = Effect.fnUntraced(function* (revisionId: string, payload: Uint8Array) {
-      const draft = yield* Effect.try({ try: () => draftFromScore(payload), catch: (cause) => new ScoreUnreadable({ cause }) }).pipe(
-        Effect.catchTag("ScoreUnreadable", ({ cause }) =>
-          Effect.logWarning("No draft chart: the score cannot be read", cause).pipe(Effect.as(null)),
-        ),
-      )
-      if (draft === null) return
-      yield* visitorDb.exec((k) =>
-        k.selectNoFrom(
-          sql`app_public.write_draft_chart(${revisionId}, ${draft.source}, ${draft.writtenKey})`.as("written"),
-        ),
-      )
-    })
-
-    /** Stores a Guitar Pro file byte for byte as a new score chart's only revision. */
-    const uploadScore = Effect.fn("Charts.uploadScore")(function* (upload: ScoreUpload, payload: Uint8Array) {
+    /**
+     * Stores a Guitar Pro file byte for byte as a new score chart's only revision.
+     * `draft` is the chart read from that file (`ScoreDrafter`), which writes the
+     * song's draft chart (docs/adr/0014).
+     */
+    const uploadScore = Effect.fn("Charts.uploadScore")(function* (
+      upload: ScoreUpload,
+      payload: Uint8Array,
+      draft: DraftChart | null,
+    ) {
       if (payload.length > MAX_SCORE_BYTES) {
         return yield* new ChartRejected({ message: "That file is too large for a score" })
       }
@@ -212,7 +202,13 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           .returning("id"),
       )
       yield* visitorDb.exec((k) => k.insertInto("app_public.score_files").values({ revision_id: revision.id, bytes }))
-      yield* writeDraft(revision.id, payload)
+      if (draft !== null) {
+        yield* visitorDb.exec((k) =>
+          k.selectNoFrom(
+            sql`app_public.write_draft_chart(${revision.id}, ${draft.source}, ${draft.writtenKey})`.as("written"),
+          ),
+        )
+      }
       return yield* present(chart)
     })
 

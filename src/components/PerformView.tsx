@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router"
 import { charts, type ChartInfo, type SetlistEntryInfo } from "~/api/client"
 import { hasLyricsChart } from "gigbag.js/charts/lyrics"
 import { ChartViewToggle, chartsInView, type ChartView } from "./ChartViewToggle"
+import { DraftNotice } from "./DraftNotice"
 import type { NumeralDisplay } from "gigbag.js/charts/numeral"
 import { CHORD_DIAGRAMS, NUMERAL_DISPLAY, SHOW_CHORDS_ABOVE } from "./chart-view"
 import type { ChordDiagrams } from "./ChordShapes"
@@ -346,18 +347,20 @@ function SongCharts({
       <ChartViewToggle list={list} view={view} onChange={setView} />
       {chartsInView(list, view).map((chart) =>
         chart.source !== null ? (
-          <MarkedChart
-            key={chart.id}
-            chart={{ ...chart, source: chart.source }}
-            shownKey={shownKey}
-            tempo={tempo}
-            toolbar={false}
-            size={size}
-            numeralDisplay={numeralDisplay}
-            diagrams={diagrams}
-            showChordsAbove={showChordsAbove}
-            scoreCharts={scoreCharts}
-          />
+          <div key={chart.id} className="space-y-2">
+            <DraftNotice draft={chart.draft} />
+            <MarkedChart
+              chart={{ ...chart, source: chart.source }}
+              shownKey={shownKey}
+              tempo={tempo}
+              toolbar={false}
+              size={size}
+              numeralDisplay={numeralDisplay}
+              diagrams={diagrams}
+              showChordsAbove={showChordsAbove}
+              scoreCharts={scoreCharts}
+            />
+          </div>
         ) : (
           <div key={chart.id} className="rounded-lg p-2">
             <Suspense fallback={<p className="text-zinc-500">Loading the score…</p>}>

@@ -194,6 +194,22 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "perform-show-chords-above")).toHaveCount(0)
   })
 
+  test("a draft chord chart says on stage that it is a draft", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, gigId } = await createGig(page)
+    // The first song has no chart; the score's upload writes it a draft.
+    const entries = (await (await page.request.get(`/api/gigs/${gigId}/entries`)).json()) as Array<{ song_id: string }>
+    const upload = await page.request.post(
+      `/api/scores?${new URLSearchParams({ song_id: entries[0]!.song_id, name: "Sung", file_name: "amazing-grace.gp" })}`,
+      { data: readFileSync(new URL("./fixtures/amazing-grace.gp", import.meta.url)), headers: { "content-type": "application/octet-stream" } },
+    )
+    expect(upload.ok(), await upload.text()).toBe(true)
+
+    await page.goto(`/band/${bandId}/gigs/${gigId}/perform?at=1`)
+    await expect(getPw(page, "chart-draft")).toContainText("worked out from the notes", { timeout: 10000 })
+    await expect(getPw(page, "lyrics-chart")).toContainText("Amazing")
+  })
+
   test("auto-scroll moves a long chart down and stops when switched off", async ({ page, testing }) => {
     await testing.login()
     const { bandId, gigId } = await createGig(page)

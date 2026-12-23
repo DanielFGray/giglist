@@ -1,6 +1,6 @@
 import { exporter, importer, Settings } from "@coderline/alphatab"
 import { describe, expect, test } from "vitest"
-import { draftFromScore } from "./draftChart"
+import { draftFromScore } from "./draftFromScore"
 
 /** A Guitar Pro file written from alphaTex. */
 const guitarPro = (tex: string) => {

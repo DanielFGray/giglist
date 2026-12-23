@@ -1,10 +1,13 @@
 import { readFileSync } from "node:fs"
+import { exporter, importer, Settings } from "@coderline/alphatab"
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Schema as S } from "effect"
+import { Effect, Fiber, Schema as S } from "effect"
 import { HttpClientResponse } from "effect/http"
-import { quickAddJob, runOnce } from "graphile-worker"
+import { makeWorkerUtils, quickAddJob, runOnce } from "graphile-worker"
 import { Chart } from "../../api/charts"
-import { draftChartsFromScores } from "../services/draftChart"
+import { OwnerPool } from "@danielfgray/stompbox/visitor"
+import { effectTask } from "@danielfgray/stompbox/worker"
+import { draftChartsFromScores, ScoreDrafter } from "../services/draftChart"
 import { SongListItem } from "../../api/songs"
 import { baseUrl, TestHttpClientLive } from "../test/apiHarness"
 import { anonymous, createBand, createSong, postBytes, postJson, sendJson, signedIn } from "../test/clients"
@@ -14,6 +17,28 @@ const pasted = "G       C\nAmazing grace how sweet"
 const score = new Uint8Array(readFileSync(new URL("../../../tests/fixtures/four-tracks.gp5", import.meta.url)))
 const sung = new Uint8Array(readFileSync(new URL("../../../tests/fixtures/amazing-grace.gp", import.meta.url)))
 const chordsOnly = new Uint8Array(readFileSync(new URL("../../../tests/fixtures/sections.gp", import.meta.url)))
+/**
+ * A file of under 1 MB whose 8000 bars each repeat 120 times: far over the time
+ * limit to read. The one sung word gives it a draft when nothing stops the read.
+ */
+const heavyScore = () => {
+  const settings = new Settings()
+  const reader = new importer.AlphaTexImporter()
+  const bar = String.raw`\ro \rc 120 3.3.4 3.3 3.3 3.3`
+  reader.initFromString(`. 3.3.1{lyrics "Hey"} | ${Array.from({ length: 8000 }, () => bar).join(" | ")}`, settings)
+  return new exporter.Gp7Exporter().export(reader.readScore(), settings)
+}
+/** Queues the draft job and runs it with the service it runs with in the server. */
+const runDraftJob = Effect.gen(function* () {
+  const context = yield* Effect.context()
+  const drafter = yield* ScoreDrafter
+  const task = effectTask(context)(S.Unknown, draftChartsFromScores(drafter, yield* OwnerPool))
+  yield* Effect.promise(async () => {
+    const connectionString = process.env.DATABASE_URL
+    await quickAddJob({ connectionString }, "charts__draft_from_scores", {})
+    await runOnce({ connectionString, taskList: { charts__draft_from_scores: task } })
+  })
+}).pipe(Effect.provide([ScoreDrafter.layer, OwnerPool.layer]))
 const decodeChart = HttpClientResponse.schemaBodyJson(Chart)
 
 describe("charts and scores over HTTP", () => {
@@ -97,16 +122,67 @@ describe("charts and scores over HTTP", () => {
       const [made] = yield* lyricsCharts
       yield* sendJson(member, "DELETE", `/charts/${made!.id}`, {})
 
-      const run = Effect.promise(async () => {
-        const connectionString = process.env.DATABASE_URL
-        await quickAddJob({ connectionString }, "charts__draft_from_scores", {})
-        await runOnce({ connectionString, taskList: { charts__draft_from_scores: draftChartsFromScores } })
-      })
+      const run = runDraftJob
       yield* run
       const [backfilled] = yield* lyricsCharts
       expect(backfilled).toMatchObject({ draft: "generated", source: made!.source })
       yield* run
       expect((yield* lyricsCharts).map((c) => c.revision_id)).toEqual([backfilled!.revision_id])
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
+  // Live clock: the job runs in this test's context, and its time limit must fire.
+  it.live("a score that costs too much to read is stored without a draft, and the server keeps answering", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`heavy_member_${runId}`)
+      const band = yield* createBand(member, `heavy-${runId}`)
+      const song = yield* createSong(member, band.id)
+      const lyricsCharts = member.get(`${baseUrl}/charts/song/${song.id}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(S.Array(Chart))),
+        Effect.map((list) => list.filter((c) => c.kind === "lyrics")),
+      )
+
+      const upload = yield* Effect.forkChild(postBytes(member, `/scores?song_id=${song.id}&name=Tab&file_name=heavy.gp`, heavyScore()))
+      expect((yield* member.get(`${baseUrl}/songs/band/${band.id}`)).status).toBe(200)
+      expect(upload.pollUnsafe()).toBeUndefined()
+      expect((yield* Fiber.join(upload)).status).toBe(201)
+      expect(yield* lyricsCharts).toEqual([])
+
+      yield* runDraftJob
+      expect(yield* lyricsCharts).toEqual([])
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
+  it.effect("a late write from an older score leaves the draft as the newest score wrote it", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`late_member_${runId}`)
+      const band = yield* createBand(member, `late-${runId}`)
+      const song = yield* createSong(member, band.id)
+      const upload = (bytes: Uint8Array) =>
+        postBytes(member, `/scores?song_id=${song.id}&name=Tab&file_name=tab.gp`, bytes).pipe(Effect.flatMap(decodeChart))
+      const draftSource = member.get(`${baseUrl}/charts/song/${song.id}`).pipe(
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(S.Array(Chart))),
+        Effect.map((list) => list.find((c) => c.kind === "lyrics")!.source),
+      )
+
+      const older = yield* upload(chordsOnly)
+      const newer = yield* upload(sung)
+      const written = yield* draftSource
+      // What the job does when it read a file before a newer one arrived.
+      const write = (revisionId: string) =>
+        Effect.promise(async () => {
+          const utils = await makeWorkerUtils({ connectionString: process.env.DATABASE_URL })
+          try {
+            await utils.withPgClient((client) =>
+              client.query("select app_public.write_draft_chart($1, $2, $3)", [revisionId, "[C]Late", "C"]),
+            )
+          } finally {
+            await utils.release()
+          }
+        })
+
+      yield* write(older.revision_id)
+      expect(yield* draftSource).toBe(written)
+      yield* write(newer.revision_id)
+      expect(yield* draftSource).toBe("[C]Late")
     }).pipe(Effect.provide(TestHttpClientLive)))
 
   it.effect("a member makes, revises and deletes a lyrics chart", () =>

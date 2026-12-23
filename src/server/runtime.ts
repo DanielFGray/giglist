@@ -26,6 +26,7 @@ import { PublicUsers } from "./services/publicUsers"
 import { Songs } from "./services/songs"
 import { Marks } from "./services/marks"
 import { Charts } from "./services/charts"
+import { ScoreDrafter } from "./services/draftChart"
 import { Setlists } from "./services/setlists"
 import { Gigs } from "./services/gigs"
 import { SessionMiddlewareLive } from "./httpapi/session"
@@ -104,6 +105,7 @@ export const AppLayer = Layer.mergeAll(
   Songs.layer,
   Marks.layer,
   Charts.layer,
+  ScoreDrafter.layer,
   Setlists.layer,
   Gigs.layer,
 )
