@@ -1,0 +1,217 @@
+/**
+ * The first guess at which bars each chart line goes with. One search places
+ * every line at once, scoring each candidate run of bars on what the score
+ * says: section names, the vocal melody's notes and rests, and chord patterns
+ * that repeat. Lines go in order; bars no line takes (an intro, a solo) cost
+ * little when nobody sings in them.
+ */
+import { syllables, type ChartLineRef } from "./lines"
+import type { ScoreTimeline } from "./timeline"
+
+/** 1-based, inclusive positions in playing order. */
+export type BarRange = readonly [from: number, to: number]
+
+/** A score section: the bars from one section marker to the next. */
+type Section = { readonly name: string | null; readonly from: number; readonly to: number }
+
+/** "Verse 2" and "verse" are the same kind of section. */
+const kind = (name: string) => name.toLowerCase().replace(/[^a-z]+/g, " ").trim()
+
+function scoreSections(timeline: ScoreTimeline): Array<Section> {
+  const starts = timeline.bars.flatMap((bar, i) => (bar.section !== null || i === 0 ? [i + 1] : []))
+  return starts.map((from, k) => ({
+    name: timeline.bars[from - 1]!.section,
+    from,
+    to: (starts[k + 1] ?? timeline.bars.length + 1) - 1,
+  }))
+}
+
+/** Sections whose names say nobody sings in them. */
+const UNSUNG = /^(intro|outro|solo|interlude|instrumental|break|coda)\b/
+
+/** Melody notes starting in each bar, indexed by position. */
+function notesPerBar(timeline: ScoreTimeline): Array<number> {
+  const counts = new Array<number>(timeline.bars.length + 1).fill(0)
+  let bar = 0
+  for (const tick of timeline.melody) {
+    while (bar + 1 < timeline.bars.length && timeline.bars[bar + 1]!.tick <= tick) bar++
+    counts[bar + 1]!++
+  }
+  return counts
+}
+
+/** Positions that begin a four-bar chord pattern heard more than once. */
+function patternStarts(timeline: ScoreTimeline): Set<number> {
+  const named = timeline.bars.map((bar) =>
+    timeline.chords
+      .filter((c) => c.tick >= bar.tick && c.tick < bar.tick + bar.ticks)
+      .map((c) => c.name)
+      .join(" "),
+  )
+  const seen = new Map<string, Array<number>>()
+  for (let i = 0; i + 4 <= named.length; i++) {
+    const key = named.slice(i, i + 4).join("|")
+    if (key === "|||") continue
+    seen.set(key, [...(seen.get(key) ?? []), i + 1])
+  }
+  return new Set([...seen.values()].filter((at) => at.length > 1).flat())
+}
+
+/**
+ * The guessed bar ranges of each line, in the order of `lines`; empty for a
+ * line that found no bars. A chorus the chart writes once also gets the later
+ * sections of its name that no line took.
+ */
+export function guessBars(
+  lines: ReadonlyArray<ChartLineRef>,
+  timeline: ScoreTimeline,
+): Array<ReadonlyArray<BarRange>> {
+  const n = timeline.bars.length
+  const count = lines.length
+  if (n === 0 || count === 0) return lines.map(() => [])
+  const sections = scoreSections(timeline)
+  const sectionAt = new Array<Section>(n + 1)
+  for (const section of sections) for (let i = section.from; i <= section.to; i++) sectionAt[i] = section
+  const notes = notesPerBar(timeline)
+  const sung = timeline.melody.length > 0
+  const patterns = patternStarts(timeline)
+  const unsung = (position: number) => UNSUNG.test(kind(sectionAt[position]!.name ?? ""))
+  const again = playedAgain(lines, sections)
+  const singable = timeline.bars.filter((_, i) => !unsung(i + 1) && !again.has(sectionAt[i + 1]!)).length || n
+  const expected = singable / count
+  const maxLen = Math.min(n, Math.max(8, Math.ceil(2 * expected)))
+  const noteSum = notes.reduce<Array<number>>((sums, x) => [...sums, (sums.at(-1) ?? 0) + x], [])
+  const gap = new Array<number>(n + 1).fill(0)
+  // What leaving a bar without a line costs: much when the chart should have words for it.
+  for (let i = 1; i <= n; i++) {
+    const skip = again.has(sectionAt[i]!) ? 0.02 : sung ? notes[i]! * 1.2 + 0.05 : unsung(i) ? 0.02 : 0.5
+    gap[i] = gap[i - 1]! + skip
+  }
+
+  const cost = (line: number, from: number, to: number): number => {
+    const ref = lines[line]!
+    const first = lines[line - 1]?.block !== ref.block
+    const length = to - from + 1
+    let total: number
+    if (sung) {
+      const want = Math.max(1, syllables(ref.words))
+      const have = noteSum[to]! - noteSum[from - 1]!
+      total = Math.abs(have - want) * 0.6 + (have === 0 ? 2 : 0) + 0.02 * length
+      // A line starts after the singer's rest, or at least with a note.
+      if (notes[from] === 0) total += 0.5
+    } else {
+      total = ((length - expected) / expected) ** 2 * 2
+      for (let i = from; i <= to; i++) if (unsung(i)) total += 2
+    }
+    const section = sectionAt[from]!
+    const name = ref.section === null ? null : kind(ref.section)
+    if (section.from === from) {
+      if (first) total -= name !== null && section.name !== null && kind(section.name) === name ? 3 : 1.5
+      else total -= 0.2
+    }
+    // A line headed one thing does not belong in a section marked another.
+    if (name !== null && section.name !== null && kind(section.name) !== name) total += 1.5
+    if (sectionAt[to] !== section) total += 2
+    if (patterns.has(from)) total -= 0.3
+    else if ((from - section.from) % 2 === 0) total -= 0.1
+    return total
+  }
+
+  // best[line][to]: the cheapest placing of the lines through `line` with that line ending at bar `to`.
+  const best = lines.map(() => new Array<number>(n + 1).fill(Infinity))
+  const back = lines.map(() => new Array<{ from: number; prev: number }>(n + 1))
+  for (let line = 0; line < count; line++) {
+    // The cheapest previous end before `from`, with the bars between counted as skipped.
+    let prefix = line === 0 ? 0 : Infinity
+    let prefixAt = 0
+    for (let from = 1; from <= n; from++) {
+      if (line > 0) {
+        const candidate = best[line - 1]![from - 1]! - gap[from - 1]!
+        if (from > 1 && candidate < prefix) {
+          prefix = candidate
+          prefixAt = from - 1
+        }
+      }
+      // Two lines may share a bar, at a small price.
+      const shared = line === 0 ? Infinity : best[line - 1]![from]! + 0.5
+      const apart = prefix + gap[from - 1]!
+      const before = Math.min(apart, shared)
+      if (before === Infinity) continue
+      const prev = apart <= shared ? prefixAt : from
+      for (let to = from; to <= Math.min(n, from + maxLen - 1); to++) {
+        const total = before + cost(line, from, to)
+        if (total < best[line]![to]!) {
+          best[line]![to] = total
+          back[line]![to] = { from, prev }
+        }
+      }
+    }
+  }
+
+  let end = 0
+  let least = Infinity
+  for (let to = 1; to <= n; to++) {
+    const total = best[count - 1]![to]! + gap[n]! - gap[to]!
+    if (total < least) {
+      least = total
+      end = to
+    }
+  }
+  const placed = new Array<BarRange | null>(count).fill(null)
+  for (let line = count - 1; line >= 0 && end > 0; line--) {
+    const step = back[line]![end]!
+    placed[line] = [step.from, end]
+    end = step.prev
+  }
+  return addRepeats(lines, sections, placed)
+}
+
+/** The sections the score plays more often than the chart writes them, past the ones it writes. */
+function playedAgain(lines: ReadonlyArray<ChartLineRef>, sections: ReadonlyArray<Section>): Set<Section> {
+  const written = new Map<string, Set<number>>()
+  for (const line of lines) {
+    if (line.section === null) continue
+    const name = kind(line.section)
+    written.set(name, (written.get(name) ?? new Set()).add(line.block))
+  }
+  const played = new Map<string, number>()
+  return new Set(
+    sections.filter((section) => {
+      if (section.name === null) return false
+      const name = kind(section.name)
+      const nth = (played.get(name) ?? 0) + 1
+      played.set(name, nth)
+      const blocks = written.get(name)?.size
+      return blocks !== undefined && nth > blocks
+    }),
+  )
+}
+
+/** A named section the chart writes once and the score plays again gives its lines the later bars too. */
+function addRepeats(
+  lines: ReadonlyArray<ChartLineRef>,
+  sections: ReadonlyArray<Section>,
+  placed: ReadonlyArray<BarRange | null>,
+): Array<ReadonlyArray<BarRange>> {
+  const result = placed.map((range) => (range ? [range] : []))
+  const taken = (s: Section) => placed.some((r) => r !== null && r[0] <= s.to && r[1] >= s.from)
+  for (const free of sections) {
+    if (free.name === null || taken(free)) continue
+    // The last earlier block of lines written for a section of this name.
+    const home = sections.findLast(
+      (s) =>
+        s.from < free.from &&
+        s.name !== null &&
+        kind(s.name) === kind(free.name!) &&
+        lines.some((l, i) => l.section !== null && kind(l.section) === kind(s.name!) && placed[i]?.[0]! >= s.from && placed[i]![0] <= s.to),
+    )
+    if (!home) continue
+    for (const [i, line] of lines.entries()) {
+      const range = placed[i]
+      if (!range || line.section === null || range[0] < home.from || range[0] > home.to) continue
+      const offset = free.from - home.from
+      if (range[0] + offset <= free.to) result[i]!.push([range[0] + offset, Math.min(range[1] + offset, free.to)])
+    }
+  }
+  return result
+}
