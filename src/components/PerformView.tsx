@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type TouchEvent } from "react"
 import { useRouter } from "@tanstack/react-router"
+import { Dialog, Modal, ModalOverlay } from "react-aria-components"
 import { charts, type ChartInfo, type SetlistEntryInfo } from "~/api/client"
 import { hasLyricsChart } from "gigbag.js/charts/lyrics"
 import { ChartViewToggle, chartsInView, type ChartView } from "./ChartViewToggle"
@@ -83,17 +84,17 @@ export function PerformView({
   const resize = (delta: number) => setSizeStep(stepSize(sizeStep, delta))
 
   // The latest handlers for the key listener, which is installed once.
-  const keys = useRef({ go, resize, onExit })
-  keys.current = { go, resize, onExit }
+  // Escape belongs to the dialog, so it closes an open chord panel before the stage.
+  const keys = useRef({ go, resize })
+  keys.current = { go, resize }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return
-      const { go, resize, onExit } = keys.current
+      const { go, resize } = keys.current
       if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") go(1)
       else if (event.key === "ArrowLeft" || event.key === "PageUp") go(-1)
       else if (event.key === "+" || event.key === "=") resize(1)
       else if (event.key === "-") resize(-1)
-      else if (event.key === "Escape") onExit()
       else return
       event.preventDefault()
     }
@@ -153,144 +154,154 @@ export function PerformView({
   const stageSelect = `${field({ size: "md", width: "full" })} cursor-pointer`
 
   return (
-    <div data-pwid="perform" className="stage [--stick-top:0px] fixed inset-0 z-50 flex flex-col bg-zinc-950 text-zinc-100">
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-zinc-800 px-4 py-2">
-        <div className="flex min-w-0 items-center gap-3">
-          <span data-pwid="perform-setlist" className="truncate text-sm text-zinc-500">{title}</span>
-          <Viewers viewers={viewers} me={client} following={following} onFollow={setFollowing} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button data-pwid="perform-smaller" type="button" aria-label="Smaller text" onClick={() => resize(-1)} disabled={sizeStep === 0} className={buttonClass}>A−</button>
-          <button data-pwid="perform-larger" type="button" aria-label="Larger text" onClick={() => resize(1)} disabled={sizeStep === TEXT_SIZES.length - 1} className={buttonClass}>A+</button>
-          {/* View settings sit in a side panel, as on the song page, so the row keeps the controls used mid-song. */}
-          <SettingsPanel pwid="perform-settings" title="View" className={buttonClass}>
-            {chordControls && (
-              <>
+    <ModalOverlay
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onExit()
+      }}
+      className="stage fixed inset-0 z-50 bg-zinc-950 text-zinc-100"
+    >
+      <Modal className="h-full w-full outline-none">
+        <Dialog data-pwid="perform" aria-label={`Performance mode: ${title}`} className="flex h-full flex-col [--stick-top:0px] outline-none">
+          <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-zinc-800 px-4 py-2">
+            <div className="flex min-w-0 items-center gap-3">
+              <span data-pwid="perform-setlist" className="truncate text-sm text-zinc-500">{title}</span>
+              <Viewers viewers={viewers} me={client} following={following} onFollow={setFollowing} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button data-pwid="perform-smaller" type="button" aria-label="Smaller text" onClick={() => resize(-1)} disabled={sizeStep === 0} className={buttonClass}>A−</button>
+              <button data-pwid="perform-larger" type="button" aria-label="Larger text" onClick={() => resize(1)} disabled={sizeStep === TEXT_SIZES.length - 1} className={buttonClass}>A+</button>
+              {/* View settings sit in a side panel, as on the song page, so the row keeps the controls used mid-song. */}
+              <SettingsPanel pwid="perform-settings" title="View" className={buttonClass}>
+                {chordControls && (
+                  <>
+                    <label className="block space-y-1 text-sm text-zinc-300">
+                      <span>Chord diagrams</span>
+                      <select
+                        data-pwid="perform-diagrams"
+                        value={diagrams}
+                        onChange={(e) => setDiagrams(e.target.value as ChordDiagrams)}
+                        className={stageSelect}
+                      >
+                        <option value="guitar">Guitar</option>
+                        <option value="staff">Staff</option>
+                        <option value="piano">Piano</option>
+                        <option value="off">Off</option>
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-zinc-300">
+                      <input
+                        data-pwid="perform-show-chords-above"
+                        type="checkbox"
+                        checked={showChordsAbove}
+                        disabled={diagrams === "off"}
+                        onChange={(e) => setShowChordsAbove(e.target.checked)}
+                      />
+                      Show chords above the chart
+                    </label>
+                  </>
+                )}
                 <label className="block space-y-1 text-sm text-zinc-300">
-                  <span>Chord diagrams</span>
+                  <span>Chord display</span>
                   <select
-                    data-pwid="perform-diagrams"
-                    value={diagrams}
-                    onChange={(e) => setDiagrams(e.target.value as ChordDiagrams)}
+                    data-pwid="perform-numeral-display"
+                    value={numeralDisplay}
+                    onChange={(e) => setNumeralDisplay(e.target.value as NumeralDisplay)}
                     className={stageSelect}
                   >
-                    <option value="guitar">Guitar</option>
-                    <option value="staff">Staff</option>
-                    <option value="piano">Piano</option>
-                    <option value="off">Off</option>
+                    <option value="both">Names & numerals</option>
+                    <option value="names">Names only</option>
+                    <option value="numerals">Numerals only</option>
                   </select>
                 </label>
-                <label className="flex items-center gap-2 text-sm text-zinc-300">
-                  <input
-                    data-pwid="perform-show-chords-above"
-                    type="checkbox"
-                    checked={showChordsAbove}
-                    disabled={diagrams === "off"}
-                    onChange={(e) => setShowChordsAbove(e.target.checked)}
-                  />
-                  Show chords above the chart
-                </label>
-              </>
-            )}
-            <label className="block space-y-1 text-sm text-zinc-300">
-              <span>Chord display</span>
-              <select
-                data-pwid="perform-numeral-display"
-                value={numeralDisplay}
-                onChange={(e) => setNumeralDisplay(e.target.value as NumeralDisplay)}
-                className={stageSelect}
-              >
-                <option value="both">Names & numerals</option>
-                <option value="names">Names only</option>
-                <option value="numerals">Numerals only</option>
-              </select>
-            </label>
-          </SettingsPanel>
-          <button data-pwid="perform-scroll" type="button" aria-pressed={speedStep > 0} onClick={() => setSpeedStep((speedStep + 1) % SCROLL_SPEEDS.length)} className={buttonClass}>
-            {speedStep === 0 ? "Scroll off" : `Scroll ${"▸".repeat(speedStep)}`}
-          </button>
-          <button data-pwid="perform-exit" type="button" onClick={onExit} className={buttonClass}>
-            Exit
-          </button>
-        </div>
-      </header>
-
-      {!current ? (
-        <p data-pwid="perform-empty" className="m-auto text-zinc-500">{emptyText}</p>
-      ) : (
-        <div className="flex min-h-0 flex-1">
-          <div
-            ref={scroller}
-            data-pwid="perform-scroller"
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
-            className="min-w-0 flex-1 overflow-y-auto px-5 py-4"
-          >
-            <div className="mb-4">
-              {current.set && <div data-pwid="perform-section" className="text-sm font-semibold uppercase tracking-wide text-[var(--color-amber-accent)]">{current.set}</div>}
-              <h1 data-pwid="perform-title" className="text-4xl font-bold tracking-tight">{current.entry.title}</h1>
-              <p data-pwid="perform-meta" className="mt-1 text-xl text-zinc-400">
-                {[
-                  current.entry.key,
-                  current.entry.tempo_bpm === null ? null : `${current.entry.tempo_bpm} BPM`,
-                  current.entry.capo ? `capo ${current.entry.capo}` : null,
-                  current.entry.duration_seconds === null ? null : formatDuration(current.entry.duration_seconds),
-                ]
-                  .filter((part) => part !== null)
-                  .join(" · ")}
-              </p>
-              {current.entry.notes && <p data-pwid="perform-notes" className="mt-2 whitespace-pre-wrap text-lg text-zinc-300">{current.entry.notes}</p>}
+              </SettingsPanel>
+              <button data-pwid="perform-scroll" type="button" aria-pressed={speedStep > 0} onClick={() => setSpeedStep((speedStep + 1) % SCROLL_SPEEDS.length)} className={buttonClass}>
+                {speedStep === 0 ? "Scroll off" : `Scroll ${"▸".repeat(speedStep)}`}
+              </button>
+              <button data-pwid="perform-exit" type="button" onClick={onExit} className={buttonClass}>
+                Exit
+              </button>
             </div>
-            <SongCharts
-              key={current.entry.song_id}
-              list={songCharts.list}
-              error={songCharts.error}
-              shownKey={current.entry.key}
-              tempo={current.entry.tempo_bpm}
-              size={size}
-              numeralDisplay={numeralDisplay}
-              diagrams={diagrams}
-              showChordsAbove={showChordsAbove}
-            />
-          </div>
+          </header>
 
-          <aside className="hidden w-64 shrink-0 overflow-y-auto border-l border-zinc-800 p-3 md:block">
-            <ol className="space-y-1">
-              {order.map((item, i) => (
-                <li key={item.entry.id}>
-                  {item.set !== null && item.set !== order[i - 1]?.set && (
-                    <div data-pwid="perform-set-heading" className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{item.set}</div>
-                  )}
-                  <button
-                    data-pwid="perform-song"
-                    data-current={i === index}
-                    type="button"
-                    onClick={() => {
-                      setFollowing(null)
-                      onShow(i)
-                    }}
-                    className={`w-full truncate rounded-md px-3 py-2 text-left text-sm cursor-pointer ${
-                      i === index ? "bg-[var(--color-amber-accent)] font-semibold text-zinc-950" : "text-zinc-400 hover:bg-zinc-900"
-                    }`}
-                  >
-                    {i + 1}. {item.entry.title}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </aside>
-        </div>
-      )}
+          {!current ? (
+            <p data-pwid="perform-empty" className="m-auto text-zinc-500">{emptyText}</p>
+          ) : (
+            <div className="flex min-h-0 flex-1">
+              <div
+                ref={scroller}
+                data-pwid="perform-scroller"
+                onTouchStart={onTouchStart}
+                onTouchEnd={onTouchEnd}
+                className="min-w-0 flex-1 overflow-y-auto px-5 py-4"
+              >
+                <div className="mb-4">
+                  {current.set && <div data-pwid="perform-section" className="text-sm font-semibold uppercase tracking-wide text-[var(--color-amber-accent)]">{current.set}</div>}
+                  <h1 data-pwid="perform-title" className="text-4xl font-bold tracking-tight">{current.entry.title}</h1>
+                  <p data-pwid="perform-meta" className="mt-1 text-xl text-zinc-400">
+                    {[
+                      current.entry.key,
+                      current.entry.tempo_bpm === null ? null : `${current.entry.tempo_bpm} BPM`,
+                      current.entry.capo ? `capo ${current.entry.capo}` : null,
+                      current.entry.duration_seconds === null ? null : formatDuration(current.entry.duration_seconds),
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" · ")}
+                  </p>
+                  {current.entry.notes && <p data-pwid="perform-notes" className="mt-2 whitespace-pre-wrap text-lg text-zinc-300">{current.entry.notes}</p>}
+                </div>
+                <SongCharts
+                  key={current.entry.song_id}
+                  list={songCharts.list}
+                  error={songCharts.error}
+                  shownKey={current.entry.key}
+                  tempo={current.entry.tempo_bpm}
+                  size={size}
+                  numeralDisplay={numeralDisplay}
+                  diagrams={diagrams}
+                  showChordsAbove={showChordsAbove}
+                />
+              </div>
 
-      <footer className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 py-3">
-        <button data-pwid="perform-prev" type="button" onClick={() => go(-1)} disabled={index === 0} className={buttonClass}>← Back</button>
-        <div className="min-w-0 text-center">
-          <div data-pwid="perform-position" className="text-sm text-zinc-300">{order.length === 0 ? "0 / 0" : `${index + 1} / ${order.length}`}</div>
-          {upcoming && <div data-pwid="perform-next-title" className="truncate text-xs text-zinc-500">Next: {upcoming.entry.title}</div>}
-        </div>
-        <button data-pwid="perform-next" type="button" onClick={() => go(1)} disabled={index >= order.length - 1} className={buttonClass}>Next →</button>
-      </footer>
-    </div>
+              <aside className="hidden w-64 shrink-0 overflow-y-auto border-l border-zinc-800 p-3 md:block">
+                <ol className="space-y-1">
+                  {order.map((item, i) => (
+                    <li key={item.entry.id}>
+                      {item.set !== null && item.set !== order[i - 1]?.set && (
+                        <div data-pwid="perform-set-heading" className="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{item.set}</div>
+                      )}
+                      <button
+                        data-pwid="perform-song"
+                        data-current={i === index}
+                        type="button"
+                        onClick={() => {
+                          setFollowing(null)
+                          onShow(i)
+                        }}
+                        className={`w-full truncate rounded-md px-3 py-2 text-left text-sm cursor-pointer ${
+                          i === index ? "bg-[var(--color-amber-accent)] font-semibold text-zinc-950" : "text-zinc-400 hover:bg-zinc-900"
+                        }`}
+                      >
+                        {i + 1}. {item.entry.title}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </aside>
+            </div>
+          )}
+
+          <footer className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 py-3">
+            <button data-pwid="perform-prev" type="button" onClick={() => go(-1)} disabled={index === 0} className={buttonClass}>← Back</button>
+            <div className="min-w-0 text-center">
+              <div data-pwid="perform-position" className="text-sm text-zinc-300">{order.length === 0 ? "0 / 0" : `${index + 1} / ${order.length}`}</div>
+              {upcoming && <div data-pwid="perform-next-title" className="truncate text-xs text-zinc-500">Next: {upcoming.entry.title}</div>}
+            </div>
+            <button data-pwid="perform-next" type="button" onClick={() => go(1)} disabled={index >= order.length - 1} className={buttonClass}>Next →</button>
+          </footer>
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
   )
 }
 

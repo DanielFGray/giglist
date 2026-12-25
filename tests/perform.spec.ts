@@ -20,8 +20,12 @@ test.describe("performance mode", () => {
     // The song list heads each setlist with its name.
     await expect(getPw(page, "perform-set-heading")).toHaveText(["Set 1", "Encore"])
 
-    // The overlay covers the whole window.
-    const box = (await getPw(page, "perform").boundingBox())!
+    // The overlay is a modal dialog over the whole window, and takes focus.
+    const stage = getPw(page, "perform")
+    await expect(stage).toHaveAttribute("role", "dialog")
+    await expect(stage).toHaveAccessibleName("Performance mode: Friday")
+    await expect(stage).toBeFocused()
+    const box = (await stage.boundingBox())!
     expect(box).toMatchObject({ x: 0, y: 0, width: 1280, height: 720 })
 
     // Arrow key: Beta, in the key its entry overrides to, with the player's mark and no editing tools.
@@ -35,10 +39,13 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "marks-toolbar")).toHaveCount(0)
 
     // A tapped chord shows its shapes; Escape then closes the shapes and stays on stage.
-    await getPw(page, "chart-chord").filter({ hasText: /^Bb$/ }).first().click()
+    const chord = getPw(page, "chart-chord").filter({ hasText: /^Bb$/ }).first()
+    await chord.click()
+    await expect(getPw(page, "chord-shapes")).toHaveAttribute("role", "dialog")
     await expect(getPw(page, "chord-shapes")).toHaveAttribute("aria-label", "Bb on guitar")
     await page.keyboard.press("Escape")
     await expect(getPw(page, "chord-shapes")).toHaveCount(0)
+    await expect(chord).toBeFocused()
     await expect(getPw(page, "perform-title")).toHaveText("Beta")
 
     // The stage's own Chord diagrams setting, in its View panel: Off makes a chord text that opens nothing.

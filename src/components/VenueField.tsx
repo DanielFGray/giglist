@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
-import { ComboBox, Input, Label, ListBox, ListBoxItem, Popover, type Key } from "react-aria-components"
+import { ComboBox, Input, Label, ListBox, ListBoxItem, type Key } from "react-aria-components"
 import { gigs } from "~/api/client"
 import type { VenueSuggestion } from "~/api/gigs"
 import { field } from "./ui/field"
+import { Popover } from "./ui/Popover"
 
 type Suggestion = typeof VenueSuggestion.Type
 
@@ -52,7 +53,7 @@ export function VenueField({
       <Label className="block text-zinc-300 mb-1">Venue</Label>
       <Input data-pwid="gig-venue" placeholder="The Echo Room" className={field({ size: "lg", width: "full", focus: true })} />
       {error && <span data-pwid="gig-venue-error" className="mt-1 block text-xs text-red-400">{error}</span>}
-      <Popover className="w-[var(--trigger-width)] rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] shadow-lg">
+      <Popover className="w-[var(--trigger-width)]">
         <ListBox
           data-pwid="gig-venue-options"
           renderEmptyState={() => <p data-pwid="gig-venue-status" className="px-3 py-1.5 text-xs text-zinc-500">{statusText[status]}</p>}

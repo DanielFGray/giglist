@@ -4,6 +4,8 @@ import { useId, type ReactNode } from "react"
  * A button that opens a panel sliding in from the right edge, holding view settings.
  * The panel is a non-modal popover: the page behind stays usable, so a player sees
  * a setting take effect on the chart. Escape or a click outside closes it.
+ * It stays the browser's native `popover=auto`, because React Aria's non-modal
+ * Popover does not dismiss on a press outside it.
  */
 export function SettingsPanel({
   pwid,

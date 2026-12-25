@@ -384,6 +384,8 @@ test.describe("chord shapes", () => {
     await chord.click()
     const panel = getPw(page, "chord-shapes")
     await expect(panel).toBeVisible()
+    await expect(panel).toHaveAttribute("role", "dialog")
+    await expect(panel).toBeFocused()
     // The page does not widen: the panel flips left of a chord at the right edge.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     const box = (await panel.boundingBox())!
@@ -433,12 +435,20 @@ test.describe("chord shapes", () => {
     await expect(panel.locator("[data-pwid=chord-diagram]").first()).toBeVisible()
     expect((await chord("C").boundingBox())!.y).toBe(beforeY)
 
-    // Escape, and a tap on the same chord again, close it.
+    // Escape, and a tap on the same chord again, close it; focus returns to the chord.
     await page.keyboard.press("Escape")
     await expect(panel).toHaveCount(0)
+    await expect(chord("F#m7add11")).toBeFocused()
     await chord("F#m7add11").click()
     await expect(panel).toHaveCount(1)
     await chord("F#m7add11").click()
+    await expect(panel).toHaveCount(0)
+    await expect(chord("F#m7add11")).toBeFocused()
+
+    // A press outside the panel closes it too.
+    await chord("C").click()
+    await expect(panel).toHaveCount(1)
+    await getPw(page, "chart-name").first().click()
     await expect(panel).toHaveCount(0)
 
     // A name no hand can hold says so rather than showing nothing.
