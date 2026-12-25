@@ -484,6 +484,37 @@ test.describe("chord shapes", () => {
     await expect(getPw(page, "chord-shapes")).toHaveCount(0)
   })
 
+  test("the chord panel stays open and follows its chord while the page scrolls", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, songId } = await createSong(page)
+    const lines = Array.from({ length: 40 }, (_, i) => `C        G\nAmazing grace line ${i}`).join("\n")
+    const made = await page.request.post("/api/charts", {
+      data: { song_id: songId, name: "Long", written_key: "G", pasted: `[Verse 1]\n${lines}` },
+    })
+    expect(made.ok(), `create chart failed: ${await made.text()}`).toBe(true)
+    await page.setViewportSize({ width: 390, height: 500 })
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    await expect(getPw(page, "chart")).toHaveCount(1, { timeout: 10000 })
+
+    const chord = getPw(page, "chart-chord").filter({ hasText: /^C$/ }).first()
+    await chord.click()
+    const panel = getPw(page, "chord-shapes")
+    await expect(panel).toBeVisible()
+    const gap = async () => {
+      const chordBox = (await chord.boundingBox())!
+      const panelBox = (await panel.boundingBox())!
+      return Math.round(panelBox.y - chordBox.y)
+    }
+    const beforeY = (await chord.boundingBox())!.y
+    const beforeGap = await gap()
+
+    await page.mouse.move(200, 300)
+    await page.mouse.wheel(0, 60)
+    await expect.poll(async () => (await chord.boundingBox())!.y).toBeLessThan(beforeY - 30)
+    await expect(panel).toBeVisible()
+    await expect.poll(gap).toBe(beforeGap)
+  })
+
   test("the diagrams label every note they sound with its degree", async ({ page, testing }) => {
     await testing.login()
     const { bandId, songId } = await createSong(page)

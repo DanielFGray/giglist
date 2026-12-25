@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { ChartInfo } from "~/api/client"
 import { renderLyrics, type ChartItem, type ChartLine } from "gigbag.js/charts/lyrics"
 import { chordNumerals, type NumeralDisplay } from "gigbag.js/charts/numeral"
@@ -55,6 +55,8 @@ export function LyricsChart({
     if (chordShapes === false || diagrams === "off") return
     preloadChordPlayer()
   }, [chordShapes, diagrams])
+  // Anchor names are page-wide, so each chart names its chords with its own prefix.
+  const anchor = useId().replace(/\W/g, "")
   // A tap outside the panel closes it: the player is asking for something else.
   // The popover closes on Escape and on focus leaving, but React Aria does not
   // dismiss a non-modal popover when the pointer presses a non-focusable part
@@ -80,6 +82,7 @@ export function LyricsChart({
           diagrams={diagrams}
           open={open}
           setOpen={setOpen}
+          anchor={anchor}
           shownKey={shownKey}
           numerals={numerals}
           numeralDisplay={numeralDisplay}
@@ -97,6 +100,7 @@ function Line({
   diagrams,
   open,
   setOpen,
+  anchor,
   shownKey,
   numerals,
   numeralDisplay,
@@ -108,6 +112,7 @@ function Line({
   diagrams: ChordDiagrams
   open: number | null
   setOpen: (start: number | null) => void
+  anchor: string
   shownKey: string | null
   numerals: ReadonlyMap<number, string | null>
   numeralDisplay: NumeralDisplay
@@ -153,6 +158,7 @@ function Line({
           diagrams={diagrams}
           open={open}
           setOpen={setOpen}
+          anchor={anchor}
           shownKey={shownKey}
           numerals={numerals}
           numeralDisplay={numeralDisplay}
@@ -168,6 +174,7 @@ function Item({
   diagrams,
   open,
   setOpen,
+  anchor,
   shownKey,
   numerals,
   numeralDisplay,
@@ -177,6 +184,7 @@ function Item({
   diagrams: ChordDiagrams
   open: number | null
   setOpen: (start: number | null) => void
+  anchor: string
   shownKey: string | null
   numerals: ReadonlyMap<number, string | null>
   numeralDisplay: NumeralDisplay
@@ -225,6 +233,7 @@ function Item({
               // before the click runs, because the popover closes on blur.
               onMouseDown={(event) => showing && event.preventDefault()}
               onClick={() => setOpen(showing ? null : item.start)}
+              style={{ anchorName: `--chord-${anchor}-${item.start}` } as CSSProperties}
               className={`${nameClass} cursor-pointer border-0 bg-transparent text-left`}
             >
               {item.chord}
@@ -247,6 +256,7 @@ function Item({
               shownKey={shownKey}
               diagrams={diagrams}
               triggerRef={chordRef}
+              anchor={`--chord-${anchor}-${item.start}`}
               onOpenChange={(next) => {
                 if (!next) setOpen(null)
               }}
