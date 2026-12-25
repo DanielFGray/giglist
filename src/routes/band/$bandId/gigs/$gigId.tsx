@@ -10,11 +10,11 @@ import {
   Input,
   ListBox,
   ListBoxItem,
-  Popover,
   useDragAndDrop,
   type Key,
 } from "react-aria-components"
 import { button } from "~/components/ui/button"
+import { Popover } from "~/components/ui/Popover"
 import { gigs, setlists, type GigInfo, type SetlistInfo } from "~/api/client"
 import { GigDetails } from "~/api/gigs"
 import { SubmitButton, TextAreaField, TextField, errorMessage, fieldError } from "~/components/form"
@@ -335,7 +335,7 @@ function AddSetlist({
           placeholder={offered.length > 0 ? "Pick a setlist, or type a name for a new one" : "Type a name for a new setlist"}
           className="w-full rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-3 py-2 text-sm placeholder:text-zinc-600 outline-none focus:border-[var(--color-amber-accent)]"
         />
-        <Popover className="w-[var(--trigger-width)] rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] shadow-lg">
+        <Popover className="w-[var(--trigger-width)]">
           <ListBox data-pwid="gig-add-setlist-options" className="max-h-64 overflow-y-auto py-1 outline-none">
             {(setlist: SetlistInfo) => (
               <ListBoxItem

@@ -384,6 +384,8 @@ test.describe("chord shapes", () => {
     await chord.click()
     const panel = getPw(page, "chord-shapes")
     await expect(panel).toBeVisible()
+    await expect(panel).toHaveAttribute("role", "dialog")
+    await expect(panel).toBeFocused()
     // The page does not widen: the panel flips left of a chord at the right edge.
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     const box = (await panel.boundingBox())!
@@ -433,12 +435,20 @@ test.describe("chord shapes", () => {
     await expect(panel.locator("[data-pwid=chord-diagram]").first()).toBeVisible()
     expect((await chord("C").boundingBox())!.y).toBe(beforeY)
 
-    // Escape, and a tap on the same chord again, close it.
+    // Escape, and a tap on the same chord again, close it; focus returns to the chord.
     await page.keyboard.press("Escape")
     await expect(panel).toHaveCount(0)
+    await expect(chord("F#m7add11")).toBeFocused()
     await chord("F#m7add11").click()
     await expect(panel).toHaveCount(1)
     await chord("F#m7add11").click()
+    await expect(panel).toHaveCount(0)
+    await expect(chord("F#m7add11")).toBeFocused()
+
+    // A press outside the panel closes it too.
+    await chord("C").click()
+    await expect(panel).toHaveCount(1)
+    await getPw(page, "chart-name").first().click()
     await expect(panel).toHaveCount(0)
 
     // A name no hand can hold says so rather than showing nothing.
@@ -472,6 +482,37 @@ test.describe("chord shapes", () => {
     await expect(chord).not.toHaveAttribute("aria-expanded", /.*/)
     await chord.click()
     await expect(getPw(page, "chord-shapes")).toHaveCount(0)
+  })
+
+  test("the chord panel stays open and follows its chord while the page scrolls", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, songId } = await createSong(page)
+    const lines = Array.from({ length: 40 }, (_, i) => `C        G\nAmazing grace line ${i}`).join("\n")
+    const made = await page.request.post("/api/charts", {
+      data: { song_id: songId, name: "Long", written_key: "G", pasted: `[Verse 1]\n${lines}` },
+    })
+    expect(made.ok(), `create chart failed: ${await made.text()}`).toBe(true)
+    await page.setViewportSize({ width: 390, height: 500 })
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    await expect(getPw(page, "chart")).toHaveCount(1, { timeout: 10000 })
+
+    const chord = getPw(page, "chart-chord").filter({ hasText: /^C$/ }).first()
+    await chord.click()
+    const panel = getPw(page, "chord-shapes")
+    await expect(panel).toBeVisible()
+    const gap = async () => {
+      const chordBox = (await chord.boundingBox())!
+      const panelBox = (await panel.boundingBox())!
+      return Math.round(panelBox.y - chordBox.y)
+    }
+    const beforeY = (await chord.boundingBox())!.y
+    const beforeGap = await gap()
+
+    await page.mouse.move(200, 300)
+    await page.mouse.wheel(0, 60)
+    await expect.poll(async () => (await chord.boundingBox())!.y).toBeLessThan(beforeY - 30)
+    await expect(panel).toBeVisible()
+    await expect.poll(gap).toBe(beforeGap)
   })
 
   test("the diagrams label every note they sound with its degree", async ({ page, testing }) => {

@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
-import { Button, Menu, MenuItem, MenuTrigger, Popover, Separator } from "react-aria-components"
+import { Button, Menu, MenuItem, MenuTrigger, Separator } from "react-aria-components"
 import { useActiveBandId, useAuth } from "./AuthContext"
+import { Popover } from "./ui/Popover"
 
 const bandItemClass =
   "flex items-center gap-2.5 w-full px-3 py-2 text-sm text-left text-zinc-300 cursor-pointer outline-none transition-colors data-[focused]:bg-[var(--color-surface-hover)] data-[focused]:text-zinc-100 data-[hovered]:bg-[var(--color-surface-hover)] data-[hovered]:text-zinc-100"
@@ -66,7 +67,7 @@ export function BandSwitcher() {
         <Popover
           placement="bottom start"
           offset={4}
-          className="w-56 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] shadow-xl shadow-black/30 py-1 z-50 outline-none"
+          className="w-56 rounded-lg shadow-xl shadow-black/30 py-1 z-50"
         >
           <Menu className="outline-none">
             {bands.map((band) => (

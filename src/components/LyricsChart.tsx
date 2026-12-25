@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { ChartInfo } from "~/api/client"
 import { renderLyrics, type ChartItem, type ChartLine } from "gigbag.js/charts/lyrics"
 import { chordNumerals, type NumeralDisplay } from "gigbag.js/charts/numeral"
@@ -55,30 +55,20 @@ export function LyricsChart({
     if (chordShapes === false || diagrams === "off") return
     preloadChordPlayer()
   }, [chordShapes, diagrams])
-  // Anchor names are shared by the whole page, so each chart names its chords with its own prefix.
+  // Anchor names are page-wide, so each chart names its chords with its own prefix.
   const anchor = useId().replace(/\W/g, "")
-
   // A tap outside the panel closes it: the player is asking for something else.
-  // Tapping the open chord again closes it too, in that chord's own click handler.
+  // The popover closes on Escape and on focus leaving, but React Aria does not
+  // dismiss a non-modal popover when the pointer presses a non-focusable part
+  // of the page, so that press is handled here.
   useEffect(() => {
     if (open === null) return
     const outside = (event: PointerEvent) => {
       if ((event.target as Element | null)?.closest("[data-pwid=chord-shapes], [data-pwid=chart-chord]")) return
       setOpen(null)
     }
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return
-      setOpen(null)
-      // Escape closes the panel and nothing more: on stage it would also leave the stage
-      // view, whose listener is on window and so runs after this one on document.
-      event.stopPropagation()
-    }
     document.addEventListener("pointerdown", outside)
-    document.addEventListener("keydown", escape)
-    return () => {
-      document.removeEventListener("pointerdown", outside)
-      document.removeEventListener("keydown", escape)
-    }
+    return () => document.removeEventListener("pointerdown", outside)
   }, [open])
 
   return (
@@ -199,6 +189,8 @@ function Item({
   numerals: ReadonlyMap<number, string | null>
   numeralDisplay: NumeralDisplay
 }) {
+  // The open chord's panel is anchored to its button.
+  const chordRef = useRef<HTMLButtonElement>(null)
   switch (item.kind) {
     case "section":
       return (
@@ -233,9 +225,13 @@ function Item({
         <span data-start={item.start} data-end={item.end} className={`inline-flex flex-col ${openable ? "relative" : ""}`}>
           {openable ? (
             <button
+              ref={chordRef}
               type="button"
               data-pwid="chart-chord"
               aria-expanded={showing}
+              // Tapping the open chord must not move focus out of its panel
+              // before the click runs, because the popover closes on blur.
+              onMouseDown={(event) => showing && event.preventDefault()}
               onClick={() => setOpen(showing ? null : item.start)}
               style={{ anchorName: `--chord-${anchor}-${item.start}` } as CSSProperties}
               className={`${nameClass} cursor-pointer border-0 bg-transparent text-left`}
@@ -254,7 +250,18 @@ function Item({
               <span className={numeralClass} />
             ))}
           <span data-pwid="chart-lyric" className="min-h-[1lh] whitespace-pre">{item.lyric}</span>
-          {showing && <ChordShapes name={item.chord} shownKey={shownKey} anchor={`--chord-${anchor}-${item.start}`} diagrams={diagrams} />}
+          {showing && (
+            <ChordShapes
+              name={item.chord}
+              shownKey={shownKey}
+              diagrams={diagrams}
+              triggerRef={chordRef}
+              anchor={`--chord-${anchor}-${item.start}`}
+              onOpenChange={(next) => {
+                if (!next) setOpen(null)
+              }}
+            />
+          )}
         </span>
       )
     }

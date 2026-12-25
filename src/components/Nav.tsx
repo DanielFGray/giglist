@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Button, Menu, MenuItem, MenuTrigger, Popover } from "react-aria-components"
+import { Button, Menu, MenuItem, MenuTrigger } from "react-aria-components"
 import { useHideOnScroll } from "./useHideOnScroll"
 import {
   Link,
@@ -14,6 +14,7 @@ import { Avatar } from "./Avatar"
 import { useActiveBandId, useAuth } from "./AuthContext"
 import { auth } from "~/api/client"
 import { errorMessage } from "./form"
+import { Popover } from "./ui/Popover"
 
 type NavItemProps = LinkComponentProps & {
   label: string
@@ -141,7 +142,7 @@ function UserMenu() {
         </Button>
         <Popover
           placement="bottom end"
-          className="w-44 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface)] py-1 shadow-lg z-50 outline-none"
+          className="w-44 bg-[var(--color-surface)] py-1 z-50"
         >
           <Menu data-pwid="nav-user-menu" className="outline-none">
             <MenuItem
