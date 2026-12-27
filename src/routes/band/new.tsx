@@ -16,6 +16,8 @@ const slugify = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
+    .slice(0, 64)
+    .replace(/-+$/, "")
 
 function NewBand() {
   const router = useRouter()
@@ -27,8 +29,17 @@ function NewBand() {
       setServerError(null)
 
       const name = value.name.trim()
+      const slug = slugify(name)
+      if (!name) {
+        setServerError("Enter a band name.")
+        return
+      }
+      if (!slug) {
+        setServerError("Band name must include at least one letter or number (a-z, 0-9).")
+        return
+      }
       try {
-        const band = await bands.create({ slug: slugify(name), name })
+        const band = await bands.create({ slug, name })
         await router.invalidate()
         await router.navigate({ to: "/band/$bandId", params: { bandId: band.id } })
       } catch (e) {
