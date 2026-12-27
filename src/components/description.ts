@@ -156,7 +156,7 @@ function paragraphEmbed(inline: Token): Embed | null {
   return embedForUrl(String(children[0]!.attrGet("href") ?? ""))
 }
 
-/** Renders Markdown prose to HTML: a theme prints it with `{DescriptionHTML}`, and `Markdown.tsx` prints it on a user profile. */
+/** Renders Markdown prose to HTML: a theme prints it with `{DescriptionHTML}`, and `Markdown.tsx` prints the bio preview in settings. */
 export function renderDescription(source: string): string {
   const tokens = md.parse(pastedEmbeds(source), {})
   for (let i = 0; i + 2 < tokens.length; i++) {

@@ -8,7 +8,6 @@
     "check:production": "bash scripts/checkProduction.sh",
     "check:dev-restart": "bun scripts/checkDevRestart.ts",
     "client:build": "vite build",
-    "server:build": "vite build",
     "db:ensure": "bun scripts/dbEnsure.ts",
     "db:psql": "ops dev db psql",
     "db:init": "bun scripts/dbSetup.ts",
