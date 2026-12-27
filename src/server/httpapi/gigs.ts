@@ -18,7 +18,9 @@ export const GigsApiGroupLive = HttpApiBuilder.group(GigListApi, "gigs", (handle
       Gigs.use((g) => g.list(bandId)).pipe(asMember, Effect.catchTags({ SetlistRefused: setlistRefused })),
     )
     .handle("suggestVenues", ({ params: { bandId }, query: { q } }) =>
-      Gigs.use((g) => g.suggestVenues(bandId, q)).pipe(asMember, Effect.catchTags({ SetlistRefused: setlistRefused })),
+      Gigs.use((g) => g.knownVenues(bandId, q).pipe(asMember, Effect.flatMap((known) => g.completeVenues(q, known)))).pipe(
+        Effect.catchTags({ SetlistRefused: setlistRefused }),
+      ),
     )
     .handle("createGig", ({ payload }) =>
       Gigs.use((g) => g.create(payload)).pipe(asMember, Effect.catchTags({ SetlistRefused: setlistRefused })),
