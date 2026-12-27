@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type CSSProperties } from "react"
+import { useMemo, type CSSProperties } from "react"
 import { degrees } from "gigbag.js/charts/degrees"
 import { numeral } from "gigbag.js/charts/numeral"
 import { spell } from "gigbag.js/charts/spelling"
@@ -7,7 +7,7 @@ import { writeFrets } from "gigbag.js/charts/fretting"
 import { ChordDiagram } from "./ChordDiagram"
 import { ChordStaffBlock } from "./ChordStaff"
 import { ChordPianoBlock } from "./PianoDiagram"
-import { playChord, preloadChordPlayer } from "~/audio/chord"
+import { playChord } from "~/audio/chord"
 
 /** Which chords of a chart show a diagram when tapped: guitar, staff, piano, or none. */
 export type ChordDiagrams = "guitar" | "staff" | "piano" | "off"
@@ -47,9 +47,6 @@ export function ChordShapes({
   }, [name, diagrams])
   const chordNumeral = numeral(name, shownKey)
   const label = `${name} on ${diagrams === "off" ? "guitar" : diagrams}`
-  useEffect(() => {
-    preloadChordPlayer()
-  }, [])
 
   return (
     <div
