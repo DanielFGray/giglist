@@ -39,6 +39,28 @@ describe("charts and scores over HTTP", () => {
       expect(after).toEqual([])
     }).pipe(Effect.provide(TestHttpClientLive)))
 
+  it.effect("of simultaneous saves on one revision, one succeeds and the rest are refused", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`chart_race_${runId}`)
+      const band = yield* createBand(member, `charts-race-${runId}`)
+      const song = yield* createSong(member, band.id)
+      const chart = yield* postJson(member, "/charts", { song_id: song.id, name: "Lyrics", written_key: "G", pasted }).pipe(Effect.flatMap(decodeChart))
+
+      // The pool opens connections on demand. Without eight open ones the saves would
+      // queue behind the first and never overlap.
+      yield* Effect.all(
+        Array.from({ length: 8 }, () => member.get(`${baseUrl}/charts/song/${song.id}`)),
+        { concurrency: "unbounded" },
+      )
+
+      const saves = yield* Effect.all(
+        Array.from({ length: 8 }, (_, i) =>
+          postJson(member, `/charts/${chart.id}/revisions`, { parent_id: chart.revision_id, source: `[G]Save ${i}`, changes: null })),
+        { concurrency: "unbounded" },
+      )
+      expect(saves.map((r) => r.status).sort()).toEqual([201, ...Array<number>(7).fill(409)])
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
   it.effect("a member uploads a score and reads its bytes back", () =>
     Effect.gen(function* () {
       const member = yield* signedIn(`score_member_${runId}`)
