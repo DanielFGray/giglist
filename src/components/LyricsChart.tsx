@@ -3,7 +3,6 @@ import type { ChartInfo } from "~/api/client"
 import { renderLyrics, type ChartItem, type ChartLine } from "gigbag.js/charts/lyrics"
 import { chordNumerals, type NumeralDisplay } from "gigbag.js/charts/numeral"
 import { ChordShapes, type ChordDiagrams } from "./ChordShapes"
-import { preloadChordPlayer } from "~/audio/chord"
 import { Phrase } from "./Phrase"
 import { ScoreLink } from "./ScoreLink"
 import { chordClass, numeralClass } from "./ui/chart"
@@ -51,10 +50,6 @@ export function LyricsChart({
   }, [lines, shownKey])
   // The start of the item whose panel is open, or null when none is.
   const [open, setOpen] = useState<number | null>(null)
-  useEffect(() => {
-    if (chordShapes === false || diagrams === "off") return
-    preloadChordPlayer()
-  }, [chordShapes, diagrams])
   // Anchor names are shared by the whole page, so each chart names its chords with its own prefix.
   const anchor = useId().replace(/\W/g, "")
 
