@@ -132,6 +132,14 @@ export class Bands extends Context.Service<Bands>()("giglist/bands", {
       Effect.catchTag("DatabaseError", (e): Effect.Effect<never, BandRefused | DatabaseError> => {
         if (Option.exists(e.report, (r) => Option.contains(r.constraint, "bands_slug_key")))
           return Effect.fail(new BandRefused({ message: "A band with that slug already exists" }))
+        if (Option.exists(e.report, (r) => Option.contains(r.constraint, "bands_slug_check")))
+          return Effect.fail(
+            new BandRefused({
+              message: "Band slug must be 1-64 characters starting with a letter or digit using only letters, digits, _ and -",
+            }),
+          )
+        if (Option.exists(e.report, (r) => Option.contains(r.constraint, "bands_name_check")))
+          return Effect.fail(new BandRefused({ message: "Enter a band name" }))
         return Effect.fail(e)
       }),
     )

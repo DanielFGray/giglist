@@ -1,5 +1,6 @@
 import { Schema as S } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema } from "effect/http-api"
+import { RateLimitMiddleware } from "./rate-limit"
 import { SessionMiddleware } from "./session"
 import { musicalKey } from "./songs"
 
@@ -89,7 +90,7 @@ export const ChartsApiGroup = HttpApiGroup.make("charts")
       payload: fileBytes,
       success: S.Struct({ text: S.String }),
       error: [ChartForbidden, ChartInvalid],
-    }),
+    }).middleware(RateLimitMiddleware),
   )
   .add(
     HttpApiEndpoint.post("saveRevision", "/:id/revisions", {

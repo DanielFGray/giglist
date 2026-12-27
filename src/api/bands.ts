@@ -68,9 +68,29 @@ export const AcceptInvitationPayload = S.Struct({
 
 export const AcceptInvitationSuccess = S.Struct({ bandId: S.String })
 
+/**
+ * Matches `bands_slug_check`: 1–64 chars, alphanumeric start, then
+ * letters/digits/_/- (no dots, which `src/server/pages.ts` treats as static assets).
+ */
+export const BandSlug = S.String.pipe(
+  S.check(S.isMinLength(1, { message: "Use at least 1 character" })),
+  S.check(S.isMaxLength(64, { message: "Use at most 64 characters" })),
+  S.check(
+    S.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/, {
+      message: "Start with a letter or digit, then use only letters, digits, _ and -",
+    }),
+  ),
+)
+
+/** Matches `bands_name_check`: non-empty after trimming whitespace. */
+export const BandName = S.String.pipe(
+  S.check(S.isPattern(/\S/, { message: "Enter a band name" })),
+  S.check(S.isMaxLength(120, { message: "Use at most 120 characters" })),
+)
+
 export const CreateBandPayload = S.Struct({
-  slug: S.String,
-  name: S.String,
+  slug: BandSlug,
+  name: BandName,
 })
 
 export const UpdateBandPayload = S.Struct({
