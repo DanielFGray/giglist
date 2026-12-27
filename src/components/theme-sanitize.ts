@@ -39,8 +39,12 @@ const FORBID_TAGS = [
   "template",
 ]
 
-const ADD_TAGS = ["link", "meta", "style", "object", "iframe"]
-const ADD_ATTR = ["target", "charset", "data", "rel", "content", "name"]
+const ADD_TAGS = ["link", "meta", "style", "object", "iframe", "use"]
+const ADD_ATTR = ["target", "charset", "data", "rel", "content", "name", "property", "referrerpolicy"]
+/** Never links, though `og:title` or "Tour: dates" reads like one with an unknown scheme. */
+const TEXT_ATTRS = ["content", "property"]
+/** A theme may name its own elements and attributes; `on*` handlers stay out. */
+const CUSTOM_ELEMENT_HANDLING = { tagNameCheck: /^[a-z][.\w]*-[-.\w]*$/, attributeNameCheck: /^(?!on)/ }
 const URL_ATTRS = new Set([
   "href",
   "src",
@@ -106,6 +110,14 @@ export function sanitizeThemeHtml(source: string): string {
     if (!isHtmlElement(node)) return
     const tag = node.localName
 
+    // DOMPurify removes a whole element whose text looks like markup, which CSS
+    // may do inside a string. `\3C ` is the CSS escape for `<`. The `<!--` that
+    // old themes wrap CSS in is ignored by CSS, and escaped it would not be.
+    if (tag === "style") {
+      node.textContent = (node.textContent ?? "").replaceAll("<!--", " ").replace(/<(?=[/\w!])/g, "\\3C ")
+      return
+    }
+
     if (tag === "meta") {
       const equiv = node.getAttribute("http-equiv")
       if (equiv !== null) {
@@ -166,7 +178,12 @@ export function sanitizeThemeHtml(source: string): string {
       FORCE_BODY: !isFullDocument,
       ADD_TAGS,
       ADD_ATTR,
+      ADD_URI_SAFE_ATTR: TEXT_ATTRS,
       FORBID_TAGS,
+      CUSTOM_ELEMENT_HANDLING,
+      // Off, so `id="title"` or `name="links"` survive: it guards a page's scripts
+      // against DOM clobbering, and a sanitized theme has none.
+      SANITIZE_DOM: false,
       FORBID_CONTENTS: ["script", "noscript", "noembed", "noframes", "template"],
       RETURN_DOM: true,
     })

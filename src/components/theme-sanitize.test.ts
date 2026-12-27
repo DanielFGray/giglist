@@ -98,4 +98,48 @@ describe("sanitizeThemeHtml", () => {
     expect(svg).not.toContain("data:image/svg+xml")
     expect(svg).not.toContain("alert(1)")
   })
+
+  it("keeps a style block whose CSS contains <, escaped so it cannot end the block", () => {
+    const html = sanitizeThemeHtml(
+      '<!doctype html><html><head><style><!--\n.a { color: red }\n--></style><style>.b::after { content: "<b>new</b>" }</style></head><body></body></html>',
+    )
+    expect(html).toContain(".a { color: red }")
+    expect(html).toContain('.b::after { content: "\\3C b>new\\3C /b>" }')
+    expect(html).not.toContain("<!--")
+  })
+
+  it("keeps id and name values that are also DOM property names", () => {
+    const html = sanitizeThemeHtml('<h1 id="title">Band</h1><a name="links">x</a><section id="location">y</section>')
+    expect(html).toContain('<h1 id="title">')
+    expect(html).toContain('<a name="links">')
+    expect(html).toContain('<section id="location">')
+  })
+
+  it("keeps referrerpolicy, meta property, SVG use and custom elements", () => {
+    const html = sanitizeThemeHtml(
+      '<!doctype html><html><head><meta property="og:title" content="Band: on tour"></head><body><img src="https://img.example/a.jpg" referrerpolicy="no-referrer"><svg><symbol id="i"><path d="M0 0"></path></symbol><use href="#i"></use></svg><band-card tone="dark"><p>hi</p></band-card></body></html>',
+    )
+    expect(html).toContain('<meta property="og:title" content="Band: on tour">')
+    expect(html).toContain('referrerpolicy="no-referrer"')
+    expect(html).toContain('<use href="#i"></use>')
+    expect(html).toContain('<band-card tone="dark"><p>hi</p></band-card>')
+  })
+
+  it("still strips code from the elements and attributes it keeps", () => {
+    const html = sanitizeThemeHtml(
+      [
+        '<band-card onclick="steal()" style="background: url(javascript:steal())">',
+        "<script>steal()</script>",
+        '<a id="title" href="java\tscript:steal()">tab</a>',
+        '<img src="x" onerror="steal()">',
+        "</band-card>",
+        '<svg><use href="data:image/svg+xml,<svg onload=steal()>"></use><use xlink:href="java&#9;script:steal()"></use></svg>',
+      ].join(""),
+    )
+    expect(html).toContain("<band-card>")
+    expect(html).not.toContain("steal()")
+    expect(html).not.toContain("<script")
+    expect(html).not.toContain("onerror")
+    expect(html).not.toContain("href=")
+  })
 })
