@@ -44,7 +44,7 @@ The build writes the license text of every npm package in the client bundle to `
 - **alphaTab**: draws and plays scores and phrases. MPL-2.0. <https://alphatab.net>
 - **diff-match-patch**: reaches GigList through the kit's `gigbag.js/charts/marks`, which maps a player's marks through later chart revisions (`follow.ts` in the kit). Apache-2.0. <https://github.com/JackuB/diff-match-patch>
 - **markdown-it**: renders a band's Markdown description to HTML (`src/components/description.ts`). MIT License. <https://github.com/markdown-it/markdown-it>
-- **htmlparser2**: tokenises a filled-in band theme so the band's own scripts and frames can be stripped before the page is shown (`src/components/theme-sanitize.ts`). MIT License. <https://github.com/fb55/htmlparser2>
+- **DOMPurify**: sanitizes a filled-in band or user theme document with the browser's own HTML5 parser so scripts, handlers, unsafe URLs, and unknown frames are stripped before the page is shown (`src/components/theme-sanitize.ts`). Dual-licensed MPL-2.0 or Apache-2.0. <https://github.com/cure53/DOMPurify>
 
 Every other runtime dependency in `package.json` uses the MIT or MIT-0 license.
 
