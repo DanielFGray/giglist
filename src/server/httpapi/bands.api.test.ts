@@ -34,6 +34,8 @@ describe("bands over HTTP", () => {
       const owner = yield* signedIn(`slug_owner_${runId}`)
       const refused = yield* postJson(owner, "/my/bands", { slug: `st.vincent-${runId}`, name: "St. Vincent" })
       expect(refused.status).toBe(400)
+      // The database's check also answers 400, but names no issue.
+      expect(yield* refused.json).toMatchObject({ issues: [{ path: ["payload", "slug"] }] })
       expect(yield* listBands(owner)).toEqual([])
     }).pipe(Effect.provide(TestHttpClientLive)))
 
