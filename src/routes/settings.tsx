@@ -337,7 +337,6 @@ function ProfileSection({
             <form.Subscribe selector={(state) => state.values}>
               {(values) => (
                 <UserPage
-                  preview
                   className="h-[30rem] rounded-md border border-[var(--color-border-subtle)]"
                   profile={{
                     username: values.username.trim() || user.username,
