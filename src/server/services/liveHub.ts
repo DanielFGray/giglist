@@ -69,11 +69,12 @@ export class LiveHub extends Context.Service<LiveHub>()("giglist/liveHub", {
 
     /**
      * The events of one connection. The viewer joins now, before the HTTP
-     * response's body is pulled, and leaves when the stream ends, however it
-     * ends. Subscribing before announcing means every event published from the
-     * join onward is buffered for this connection, including the initial
-     * presence: a loaded server sends response headers before pulling the body,
-     * so a lazy subscription could miss a write committed in between.
+     * response's body is pulled, and leaves when its request scope closes: the
+     * body ends, aborts, or never runs. Subscribing before announcing means
+     * every event published from the join onward is buffered for this
+     * connection, including the initial presence: a loaded server sends
+     * response headers before pulling the body, so a lazy subscription could
+     * miss a write committed in between.
      */
     const watch = Effect.fn("LiveHub.watch")(function* (
       roomId: string,
@@ -99,10 +100,8 @@ export class LiveHub extends Context.Service<LiveHub>()("giglist/liveHub", {
         }
         yield* announce(room)
       })
-      // The request scope closes when the body ends, or when the response fails
-      // before the body ever runs; leaving twice is harmless.
       yield* Effect.addFinalizer(() => leave)
-      return live.pipe(Stream.ensuring(leave))
+      return live
     })
 
     /** Updates what a connection is doing; false when `userId` has no connection `client` in this room. */

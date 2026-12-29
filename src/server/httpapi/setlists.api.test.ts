@@ -19,9 +19,9 @@ const viewers = (count: number) => (event: LiveEventData): event is Extract<Live
   event.kind === "presence" && event.viewers.length === count
 
 /**
- * Opens `path`'s room as two connections: the first has heard its own presence
- * list, and the first also sees the second join, so the test knows it receives
- * later events.
+ * Opens `path`'s room twice: `room` is the connection the test reads events
+ * from, and `second` is another connection whose id a presence report can
+ * name, since a connection reports only for itself.
  */
 const listeningRoom = (client: HttpClient.HttpClient, path: string) =>
   Effect.gen(function* () {
