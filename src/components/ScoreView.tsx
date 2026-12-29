@@ -34,6 +34,8 @@ type ScoreViewProps = {
   selected?: BarSpan | null
   onSelect?: (span: BarSpan | null) => void
   onError?: (message: string) => void
+  /** The bars are on the page. Until then the view has no height. */
+  onRendered?: () => void
   /** Prefixes the test ids of the view's parts. */
   pwid: string
 }
@@ -55,7 +57,7 @@ export function ScoreView(props: ScoreViewProps) {
   return <DrawnScore key={props.track} {...props} />
 }
 
-function DrawnScore({ score, track, range, selected, pwid, onSelect, onError }: ScoreViewProps) {
+function DrawnScore({ score, track, range, selected, pwid, onSelect, onError, onRendered }: ScoreViewProps) {
   const mixer = useMemo(() => soloed(score, track), [score, track])
   const { host, state, actions } = useScorePlayer({
     source: { score },
@@ -84,6 +86,14 @@ function DrawnScore({ score, track, range, selected, pwid, onSelect, onError }: 
   useEffect(() => {
     if (state.error) reportError.current?.(state.error)
   }, [state.error])
+
+  const reportRendered = useRef(onRendered)
+  useEffect(() => {
+    reportRendered.current = onRendered
+  })
+  useEffect(() => {
+    if (state.rendered) reportRendered.current?.()
+  }, [state.rendered])
 
   const bars = state.selection && barsOfBeatSpan(state.selection)
   return (

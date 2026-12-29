@@ -163,6 +163,29 @@ test.describe("score links", () => {
     await expect(play).toHaveText("Play")
   })
 
+  test("a link reads ready only once its bars are drawn, and keeps their space until then", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, songId, scoreId } = await setUp(page)
+    await addLyricsChart(page.request, songId, [`{score: chart=${scoreId} track="Lead Gtr" bars=1-2}`])
+    // alphaTab draws nothing before its music font arrives, so holding the font holds the drawing.
+    const font = Promise.withResolvers<void>()
+    await page.route(/Bravura\.(woff2?|otf)$/, async (route) => {
+      await font.promise
+      await route.continue()
+    })
+
+    await page.goto(`/band/${bandId}/songs/${songId}`)
+    const link = getPw(page, "score-link")
+    // The score is read and its view is on the page, with nothing drawn yet.
+    await expect(getPw(page, "score-link-render")).toBeAttached({ timeout: 15000 })
+    await expect(link).toHaveAttribute("data-status", "loading")
+    await expect(link).toBeVisible()
+
+    font.resolve()
+    await expect(link).toHaveAttribute("data-status", "ready", { timeout: 15000 })
+    await expect(link.locator("svg").first()).toBeVisible()
+  })
+
   test("a score link loads no sound font until Play", async ({ page, testing }) => {
     const soundFonts: string[] = []
     page.on("request", (request) => {
