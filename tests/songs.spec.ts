@@ -539,6 +539,45 @@ test.describe("songs", () => {
     expect(write.status(), "outsider wrote into another band's catalog").toBe(403)
   })
 
+  test("a song a member creates is attributed to the member, not to the request's created_by", async ({
+    page,
+    testing,
+    request,
+  }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-attrib"))
+    const me = (await (await page.request.get("/api/auth/me")).json()) as { id: string }
+
+    // A bandmate whose id the request names as the song's author.
+    const username = testing.username("song_forged_author")
+    await request.post("/api/auth/register", {
+      data: { username, email: `${username}@test.local`, password: TEST_PASSWORD },
+    })
+    const login = await request.post("/api/auth/login", {
+      data: { id: username, password: TEST_PASSWORD },
+    })
+    expect(login.ok(), await login.text()).toBe(true)
+    const bandmate = (await (
+      await request.get("/api/auth/me", { headers: { cookie: cookieOf(login) } })
+    ).json()) as { id: string }
+
+    const made = await page.request.post("/api/songs", {
+      data: {
+        band_id: bandId,
+        title: "Attributed",
+        artist: null,
+        key: null,
+        tempo_bpm: null,
+        duration_seconds: null,
+        capo: null,
+        notes: null,
+        created_by: bandmate.id,
+      },
+    })
+    expect(made.ok(), `create song failed: ${await made.text()}`).toBe(true)
+    expect((await made.json()).created_by, "the request named another user as the author").toBe(me.id)
+  })
+
   test("a user with no bands sees no bands at all", async ({
     page,
     testing,

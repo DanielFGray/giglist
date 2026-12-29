@@ -15,6 +15,14 @@ comment on column app_public.charts.draft is
 grant insert (draft), update (draft) on app_public.charts to :DATABASE_VISITOR;
 
 /*
+ * A song's author is whoever inserts it: created_by has the default
+ * app_public.current_user_id(), and naming the column was allowed by release 1's
+ * insert grant, so any member could attribute a song to another user. Revoking
+ * the column alone makes the default always apply; the policy stays band-scoped.
+ */
+revoke insert (created_by) on app_public.songs from :DATABASE_VISITOR;
+
+/*
  * Stores the chart text read from a score. It does nothing unless the score
  * revision is the song's newest, so a late caller cannot restore an older
  * file's chords. An untouched draft gets a new revision, which marks follow.
