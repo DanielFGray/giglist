@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { test, expect, getPw, post, TEST_PASSWORD, testSlug } from "./helpers"
+import { test, expect, getPw, post, TEST_PASSWORD, testSlug, touchDrag } from "./helpers"
 
 const createBand = async (page: Page, slug: string) => (await post(page, "/api/my/bands", { slug, name: `Test: ${slug}` })).id as string
 
@@ -214,18 +214,8 @@ test.describe("setlists", () => {
       await page.goto(`/band/${bandId}/setlists/${setlist.id}`)
       await expect(column(page, "title")).toHaveText(["Alpha", "Beta", "Gamma"], { timeout: 10000 })
 
-      // Real touch input through the browser's input pipeline, which applies touch-action as a phone does.
-      const handle = await rows(page).first().locator('[data-pwid="grid-drag"]').boundingBox()
-      const target = await rows(page).last().boundingBox()
-      const x = handle!.x + handle!.width / 2
-      const from = handle!.y + handle!.height / 2
-      const to = target!.y + target!.height / 2
-      const cdp = await page.context().newCDPSession(page)
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] })
-      for (let step = 1; step <= 10; step++) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * step) / 10 }] })
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      const drag = await touchDrag(page, rows(page).first().locator('[data-pwid="grid-drag"]'), rows(page).last())
+      await drag.release()
 
       await expect(column(page, "title")).toHaveText(["Beta", "Gamma", "Alpha"], { timeout: 10000 })
     })

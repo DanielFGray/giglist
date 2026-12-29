@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { test, expect, getPw, post, TEST_PASSWORD, testSlug, createGig } from "./helpers"
+import { test, expect, getPw, post, TEST_PASSWORD, testSlug, createGig, touchDrag } from "./helpers"
 
 /** `YYYY-MM-DD`, `days` from today. */
 const dayFromToday = (days: number) => {
@@ -176,18 +176,12 @@ test.describe("gigs", () => {
       await page.goto(`/band/${bandId}/gigs/${gigId}`)
       await expect(setlistNames(page)).toHaveText(["Set 1", "Encore"], { timeout: 10000 })
 
-      // Real touch input through the browser's input pipeline, which applies touch-action as a phone does.
-      const handle = await getPw(page, "gig-setlist").last().getByText("⋮⋮").boundingBox()
-      const target = await getPw(page, "gig-setlist").first().boundingBox()
-      const x = handle!.x + handle!.width / 2
-      const from = handle!.y + handle!.height / 2
-      const to = target!.y + target!.height / 2
-      const cdp = await page.context().newCDPSession(page)
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] })
-      for (let step = 1; step <= 10; step++) {
-        await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * step) / 10 }] })
-      }
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      const held = getPw(page, "gig-setlist").last()
+      const target = getPw(page, "gig-setlist").first()
+      const drag = await touchDrag(page, held.locator('[data-pwid="gig-setlist-drag"]'), target)
+      await expect(held).toHaveAttribute("data-held", "true")
+      await expect(target).toHaveAttribute("data-drop-side", "before")
+      await drag.release()
 
       await expect(setlistNames(page)).toHaveText(["Encore", "Set 1"], { timeout: 10000 })
       expect(await page.evaluate(() => window.scrollY)).toBe(0)

@@ -23,7 +23,7 @@ import { gigLabel } from "~/components/gig-label"
 import { useLive } from "~/components/live"
 import { Viewers } from "~/components/Viewers"
 import { moveTo, stepMove, type Move } from "~/components/arrangement"
-import { usePointerDrag, type Point } from "~/components/pointer-drag"
+import { RowHandle, useRowDrag } from "~/components/row-drag"
 import { NameForm, listLength } from "~/components/SetlistSummary"
 import { formatGigDate, formatTimeOfDay, timeInputValue } from "~/components/time"
 
@@ -165,20 +165,11 @@ function GigSetlists({
       onSome: (step) => void act(() => gigs.moveSetlist(gig.id, step)),
     })
   const list = useRef<HTMLDivElement>(null)
-  /** The setlist held by its handle, and the index it would take if dropped now. */
-  const [held, setHeld] = useState<{ readonly key: string; readonly to: number } | null>(null)
-  // A setlist removed while held (another member took it out) takes its handle away, so its drop never comes.
-  const lifted = held !== null && ids.includes(held.key) ? held : null
-
-  /**
-   * The index of the row level with `y`, clamped to the first and last one.
-   * Only height counts: a thumb on the handle drifts sideways off the list.
-   */
-  const rowIndexAt = (y: number) => {
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>('[data-pwid="gig-setlist"]') ?? [])]
-    const at = rows.findIndex((row) => y < row.getBoundingClientRect().bottom)
-    return at < 0 ? rows.length - 1 : at
-  }
+  const rowDrag = useRowDrag({
+    keys: ids,
+    onMove: (id, index) => move(moveTo(ids, id, index)),
+    rows: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-pwid="gig-setlist"]') ?? [])],
+  })
   const buttonClass = button({ size: "xs", focus: "ring" })
 
   return (
@@ -187,6 +178,7 @@ function GigSetlists({
       aria-label="Setlists this gig plays"
       data-pwid="gig-setlists"
       items={gig.setlists}
+      dependencies={[rowDrag, ids, move, bandId, act, onCopy, gig.id]}
       renderEmptyState={() => (
         <p data-pwid="gig-setlists-empty" className="rounded-lg border border-dashed border-[var(--color-border-subtle)] p-6 text-center text-sm text-zinc-500">
           This gig plays no setlists yet. Add one below.
@@ -196,30 +188,16 @@ function GigSetlists({
     >
       {(setlist) => {
         const index = ids.indexOf(setlist.id)
-        const from = lifted === null ? -1 : ids.indexOf(lifted.key)
+        const mark = rowDrag.mark(setlist.id, index)
         return (
           <GridListItem
             id={setlist.id}
             textValue={setlist.name}
             data-pwid="gig-setlist"
-            className={`flex items-center gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-3 py-2 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-[var(--color-amber-accent)] ${
-              lifted?.key === setlist.id ? "opacity-50" : ""
-            } ${
-              lifted === null || lifted.to !== index || from === index
-                ? ""
-                : // The line shows which side of the row the dropped row lands on.
-                  from < index
-                  ? "shadow-[inset_0_-2px_0_var(--color-amber-accent)]"
-                  : "shadow-[inset_0_2px_0_var(--color-amber-accent)]"
-            }`}
+            {...mark.attributes}
+            className={`flex items-center gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-3 py-2 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-[var(--color-amber-accent)] ${mark.className}`}
           >
-            <SetlistHandle
-              onDrag={(point) => setHeld({ key: setlist.id, to: rowIndexAt(point.y) })}
-              onDrop={(point) => {
-                setHeld(null)
-                if (point) move(moveTo(ids, setlist.id, rowIndexAt(point.y)))
-              }}
-            />
+            <RowHandle as="span" pwid="gig-setlist-drag" className="flex h-11 w-11 shrink-0 -my-1 -ml-3 items-center justify-center" {...rowDrag.handle(setlist.id)} />
             <span className="text-xs text-zinc-500 w-12 shrink-0">Set {index + 1}</span>
             <div className="min-w-0 flex-1">
               <Link
@@ -261,21 +239,6 @@ function GigSetlists({
         )
       }}
     </GridList>
-  )
-}
-
-/**
- * The grip at the start of a setlist row, for mouse and touch drag. It is
- * hidden from assistive technology, because the row's arrows move it without
- * a drag, and HTML5 drag-and-drop does not start on touch, so it uses pointer
- * events like the song grid's handle.
- */
-function SetlistHandle({ onDrag, onDrop }: { onDrag: (point: Point) => void; onDrop: (point: Point | null) => void }) {
-  const { handlers } = usePointerDrag({ onDrag, onDrop })
-  return (
-    <span aria-hidden data-pwid="gig-setlist-drag" {...handlers} className="cursor-grab select-none touch-none text-zinc-600">
-      ⋮⋮
-    </span>
   )
 }
 
