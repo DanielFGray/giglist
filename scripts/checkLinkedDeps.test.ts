@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { afterEach, describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 import { checkLinkedDeps } from "./checkLinkedDeps"
 
 /**
@@ -11,7 +11,11 @@ import { checkLinkedDeps } from "./checkLinkedDeps"
  * install, a symlink into a real git checkout at or off the pin, or a broken
  * link. The fixture git repos are real so the ancestry and dirty checks run
  * against real git, as they do for the linked kit this guard exists for.
+ *
+ * The fixtures shell out to git several times per test, so they take the
+ * suite's default 5 s wait budget away from the machine's busy moments.
  */
+vi.setConfig({ testTimeout: 30_000 })
 const NAME = "gigbag.js"
 const REPO = "DanielFGray/gigbag"
 
