@@ -32,6 +32,7 @@ The build writes the license text of every npm package in the client bundle to `
 
 ## Research
 
+- **Tesseract FAQ**: the chart reader runs `tesseract` with `OMP_THREAD_LIMIT=1`, per the FAQ's "Can I increase speed of OCR?" answer: one thread is the best solution for processing many images, one process per CPU core, and `OMP_THREAD_LIMIT=1` disables multithreading (`src/server/services/chartReader.ts`). <https://github.com/tesseract-ocr/tesseract/wiki/FAQ#can-i-increase-speed-of-ocr>
 - **OWASP Bot Management and Anti-Automation Cheat Sheet**: the feedback form's spam trap follows the cheat sheet's hidden-field honeypot — a plainly named field (`website`) that sits off the page, is never tabbed to, and is refused server-side when filled (`src/api/feedback.ts`, `src/components/FeedbackDialog.tsx`). <https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html>
 
 ## Libraries with conditions beyond MIT
