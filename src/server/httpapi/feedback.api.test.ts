@@ -5,7 +5,7 @@ import { HttpApiLive } from "../runtime"
 import { RateLimiterMemory } from "../services/rateLimiter"
 import { anonymous, postJson, signedIn } from "../test/clients"
 
-const FeedbackLogAttributes = S.Struct({ feedback: S.Literals([true]), user_id: S.String })
+const FeedbackLogAttributes = S.Struct({ event: S.Literals(["feedback"]), user_id: S.String })
 const feedbackUserIds: Array<string> = []
 const feedbackLogger = Logger.make((options) => {
   const annotations = options.fiber.getRef(References.CurrentLogAnnotations)
