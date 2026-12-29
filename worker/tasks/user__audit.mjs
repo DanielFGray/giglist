@@ -126,7 +126,10 @@ export default async (rawPayload, { addJob, withPgClient, job, logger }) => {
   )
 
   if (userEmails.length === 0) {
-    throw new Error('Could not find emails for this user')
+    logger.error(
+      `User '${payload.user_id}' has no verified email address. (Tried to audit: ${actionDescription})`,
+    )
+    return
   }
 
   const emails = userEmails.map(e => e.email)
