@@ -144,3 +144,14 @@ create policy update_same_song on app_public.chart_alignments
 grant select on app_public.chart_alignments to :DATABASE_VISITOR;
 grant insert (revision_id, score_revision_id, lines), update (score_revision_id, lines)
   on app_public.chart_alignments to :DATABASE_VISITOR;
+
+/*
+ * A band's slug is its page's path, /b/<slug>. A dot there reads as a file
+ * name, so a full page load answers 404. An API caller could store one, so
+ * rewrite the slugs that have other characters before the constraint.
+ */
+update app_public.bands
+set slug = regexp_replace(slug::text, '[^a-zA-Z0-9_-]+', '-', 'g')
+where slug !~ '^[a-zA-Z0-9_-]*$';
+alter table app_public.bands drop constraint if exists bands_slug_check;
+alter table app_public.bands add constraint bands_slug_check check (slug ~ '^[a-zA-Z0-9_-]*$');
