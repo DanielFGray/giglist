@@ -281,7 +281,7 @@ export class Setlists extends Context.Service<Setlists>()("giglist/setlists", {
      */
     const watch = Effect.fn("Setlists.watch")(function* (id: string, client: string) {
       yield* setlistOr404(id)
-      return hub.watch(id, viewing(yield* me(), client))
+      return yield* hub.watch(id, viewing(yield* me(), client))
     })
 
     /** Records what one of the caller's connections to the setlist is doing. */

@@ -18,9 +18,16 @@ export interface Written<A> {
   readonly by: string | null
 }
 
+type ViewerEntry = {
+  readonly userId: string
+  viewer: Viewer
+  /** Which connection opened the entry, so a reconnecting page's old stream cannot remove the new one. */
+  readonly stream: symbol
+}
+
 type Room = {
   readonly events: PubSub.PubSub<LiveEventData>
-  readonly viewers: Map<string, { userId: string; viewer: Viewer }>
+  readonly viewers: Map<string, ViewerEntry>
 }
 
 /**
@@ -61,35 +68,42 @@ export class LiveHub extends Context.Service<LiveHub>()("giglist/liveHub", {
     })
 
     /**
-     * The events of one connection. The viewer joins when the stream starts and
-     * leaves when it ends, however it ends.
+     * The events of one connection. The viewer joins now, before the HTTP
+     * response's body is pulled, and leaves when the stream ends, however it
+     * ends. Subscribing before announcing means every event published from the
+     * join onward is buffered for this connection, including the initial
+     * presence: a loaded server sends response headers before pulling the body,
+     * so a lazy subscription could miss a write committed in between.
      */
-    const watch = (roomId: string, { userId, viewer }: { userId: string; viewer: Viewer }) =>
-      Stream.unwrap(
-        Effect.gen(function* () {
-          const room = yield* ensureRoom(roomId)
-          room.viewers.set(viewer.client, { userId, viewer })
-          yield* announce(room)
-          // The announcement above went out before this connection listened, so it starts from the list itself.
-          const live = Stream.merge(
-            Stream.fromPubSub(room.events),
-            Stream.tick(PING_EVERY).pipe(Stream.map((): LiveEventData => ({ kind: "ping" }))),
-          )
-          return Stream.concat(Stream.make(presence(room)), live).pipe(
-            Stream.ensuring(
-              Effect.gen(function* () {
-                room.viewers.delete(viewer.client)
-                if (room.viewers.size === 0) {
-                  const map = yield* Ref.get(rooms)
-                  map.delete(roomId)
-                  return
-                }
-                yield* announce(room)
-              }),
-            ),
-          )
-        }).pipe(Effect.withSpan("LiveHub.watch")),
+    const watch = Effect.fn("LiveHub.watch")(function* (
+      roomId: string,
+      { userId, viewer }: { userId: string; viewer: Viewer },
+    ) {
+      const room = yield* ensureRoom(roomId)
+      const subscription = yield* PubSub.subscribe(room.events)
+      const stream = Symbol()
+      room.viewers.set(viewer.client, { userId, viewer, stream })
+      yield* announce(room)
+      const live = Stream.merge(
+        Stream.fromSubscription(subscription),
+        Stream.tick(PING_EVERY).pipe(Stream.map((): LiveEventData => ({ kind: "ping" }))),
       )
+      const leave = Effect.gen(function* () {
+        // A reconnected stream with the same client id owns the entry now.
+        if (room.viewers.get(viewer.client)?.stream !== stream) return
+        room.viewers.delete(viewer.client)
+        if (room.viewers.size === 0) {
+          const map = yield* Ref.get(rooms)
+          if (map.get(roomId) === room) map.delete(roomId)
+          return
+        }
+        yield* announce(room)
+      })
+      // The request scope closes when the body ends, or when the response fails
+      // before the body ever runs; leaving twice is harmless.
+      yield* Effect.addFinalizer(() => leave)
+      return live.pipe(Stream.ensuring(leave))
+    })
 
     /** Updates what a connection is doing; false when `userId` has no connection `client` in this room. */
     const report = Effect.fn("LiveHub.report")(function* (

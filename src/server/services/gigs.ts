@@ -254,7 +254,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
     /** The gig's event stream; see `Setlists.watch`. */
     const watch = Effect.fn("Gigs.watch")(function* (id: string, client: string) {
       yield* gigOr404(id)
-      return hub.watch(id, viewing(yield* setlists.me(), client))
+      return yield* hub.watch(id, viewing(yield* setlists.me(), client))
     })
 
     /** Records what one of the caller's connections to the gig is doing. */
