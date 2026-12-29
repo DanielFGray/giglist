@@ -2,11 +2,10 @@ import { describe, expect, test } from "vitest"
 import { getTasks } from "graphile-worker"
 
 /**
- * graphile-worker collects every file it can load in worker/tasks as a task,
- * so that directory holds task modules only; the tests for them live in
- * worker/ (ts-657571). A stray file in the task directory either logs
- * "Failed to load task" when no handler can load it, or is loaded as a task
- * when it shares a task's name and extension.
+ * graphile-worker treats every file in worker/tasks as a task candidate, so
+ * that directory holds task modules only and the tests for them live in
+ * worker/. A file there that no handler can load logs "Failed to load task"
+ * at every server start.
  */
 describe("worker/tasks", () => {
   test("loads the task directory without warnings", async () => {
