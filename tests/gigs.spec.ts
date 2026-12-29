@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { test, expect, getPw, post, TEST_PASSWORD, testSlug } from "./helpers"
+import { test, expect, getPw, post, TEST_PASSWORD, testSlug, createGig, touchDrag } from "./helpers"
 
 /** `YYYY-MM-DD`, `days` from today. */
 const dayFromToday = (days: number) => {
@@ -164,6 +164,28 @@ test.describe("gigs", () => {
     await getPw(page, "gig-row").filter({ hasText: "Later" }).click()
     await getPw(page, "gig-delete").click()
     await expect(getPw(page, "gigs-upcoming").locator('[data-pwid="gig-row-label"]')).toHaveText(["Sooner"], { timeout: 10000 })
+  })
+
+  test.describe("on a phone", () => {
+    // A short window, so a touch the browser takes as a pan scrolls the page instead of dragging.
+    test.use({ hasTouch: true, viewport: { width: 390, height: 500 } })
+
+    test("dragging a setlist's handle by touch moves it", async ({ page, testing }) => {
+      await testing.login()
+      const { bandId, gigId } = await createGig(page)
+      await page.goto(`/band/${bandId}/gigs/${gigId}`)
+      await expect(setlistNames(page)).toHaveText(["Set 1", "Encore"], { timeout: 10000 })
+
+      const held = getPw(page, "gig-setlist").last()
+      const target = getPw(page, "gig-setlist").first()
+      const drag = await touchDrag(page, held.locator('[data-pwid="gig-setlist-drag"]'), target)
+      await expect(held).toHaveAttribute("data-held", "true")
+      await expect(target).toHaveAttribute("data-drop-side", "before")
+      await drag.release()
+
+      await expect(setlistNames(page)).toHaveText(["Encore", "Set 1"], { timeout: 10000 })
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    })
   })
 
   test("keeps a gig private to the band", async ({ page, testing, request }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router"
 import { useForm } from "@tanstack/react-form"
 import { Option, Schema as S } from "effect"
@@ -10,7 +10,6 @@ import {
   Input,
   ListBox,
   ListBoxItem,
-  useDragAndDrop,
   type Key,
 } from "react-aria-components"
 import { button } from "~/components/ui/button"
@@ -24,6 +23,7 @@ import { gigLabel } from "~/components/gig-label"
 import { useLive } from "~/components/live"
 import { Viewers } from "~/components/Viewers"
 import { moveTo, stepMove, type Move } from "~/components/arrangement"
+import { RowHandle, useRowDrag } from "~/components/row-drag"
 import { NameForm, listLength } from "~/components/SetlistSummary"
 import { formatGigDate, formatTimeOfDay, timeInputValue } from "~/components/time"
 
@@ -143,9 +143,9 @@ function GigPage() {
 }
 
 /**
- * The gig's setlists in play order; each one is reordered by drag, by keyboard
- * drag (Enter on the handle) or by its arrows. A setlist that other gigs also
- * play offers `onCopy`, which asks for a copy for this gig only.
+ * The gig's setlists in play order; each one is reordered by dragging its
+ * handle or by its arrows. A setlist that other gigs also play offers
+ * `onCopy`, which asks for a copy for this gig only.
  */
 function GigSetlists({
   bandId,
@@ -164,23 +164,21 @@ function GigSetlists({
       onNone: () => undefined,
       onSome: (step) => void act(() => gigs.moveSetlist(gig.id, step)),
     })
-  const { dragAndDropHooks } = useDragAndDrop({
-    getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
-    onReorder: (event) => {
-      const id = String([...event.keys][0])
-      const others = ids.filter((other) => other !== id)
-      const target = others.indexOf(String(event.target.key))
-      move(moveTo(ids, id, event.target.dropPosition === "after" ? target + 1 : target))
-    },
+  const list = useRef<HTMLDivElement>(null)
+  const rowDrag = useRowDrag({
+    keys: ids,
+    onMove: (id, index) => move(moveTo(ids, id, index)),
+    rows: () => [...(list.current?.querySelectorAll<HTMLElement>('[data-pwid="gig-setlist"]') ?? [])],
   })
   const buttonClass = button({ size: "xs", focus: "ring" })
 
   return (
     <GridList
+      ref={list}
       aria-label="Setlists this gig plays"
       data-pwid="gig-setlists"
       items={gig.setlists}
-      dragAndDropHooks={dragAndDropHooks}
+      dependencies={[rowDrag, ids, move, bandId, act, onCopy, gig.id]}
       renderEmptyState={() => (
         <p data-pwid="gig-setlists-empty" className="rounded-lg border border-dashed border-[var(--color-border-subtle)] p-6 text-center text-sm text-zinc-500">
           This gig plays no setlists yet. Add one below.
@@ -190,14 +188,16 @@ function GigSetlists({
     >
       {(setlist) => {
         const index = ids.indexOf(setlist.id)
+        const mark = rowDrag.mark(setlist.id, index)
         return (
           <GridListItem
             id={setlist.id}
             textValue={setlist.name}
             data-pwid="gig-setlist"
-            className="flex items-center gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-3 py-2 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-[var(--color-amber-accent)] data-[dragging]:opacity-50 data-[drop-target]:border-[var(--color-amber-accent)]"
+            {...mark.attributes}
+            className={`flex items-center gap-3 rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] px-3 py-2 outline-none data-[focus-visible]:ring-2 data-[focus-visible]:ring-[var(--color-amber-accent)] ${mark.className}`}
           >
-            <Button slot="drag" aria-label={`Drag ${setlist.name}`} className="cursor-grab text-zinc-600 outline-none focus-visible:text-[var(--color-amber-accent)]">⋮⋮</Button>
+            <RowHandle as="span" pwid="gig-setlist-drag" className="flex h-11 w-11 shrink-0 -my-1 -ml-3 items-center justify-center" {...rowDrag.handle(setlist.id)} />
             <span className="text-xs text-zinc-500 w-12 shrink-0">Set {index + 1}</span>
             <div className="min-w-0 flex-1">
               <Link
