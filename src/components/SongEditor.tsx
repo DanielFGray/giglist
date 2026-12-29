@@ -209,26 +209,30 @@ export function SongEditor({
       </div>
 
       {showDetails && (
-        <aside className="space-y-6 max-lg:order-1 lg:row-start-2 lg:col-start-2 lg:sticky lg:top-4 lg:self-start">
-          <SongForm form={form} pwid="song-edit-form" readOnly={!editing} error={detailsError} />
+        // A sticky box can slide anywhere inside its parent. This cell ends with the
+        // charts' row, which keeps the sidebar from sliding down under the edit bar.
+        <div className="max-lg:order-1 lg:row-start-2 lg:col-start-2">
+          <aside className="space-y-6 lg:sticky lg:top-4">
+            <SongForm form={form} pwid="song-edit-form" readOnly={!editing} error={detailsError} />
 
-          {editing && (
-            <div className="rounded-lg border border-red-500/20 p-4 space-y-2">
-              <h2 className="text-sm font-semibold text-zinc-300">Danger zone</h2>
-              <button
-                data-pwid="song-delete"
-                type="button"
-                onClick={remove}
-                className="px-4 py-2 rounded-md border border-red-500/20 text-sm text-red-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Delete song
-              </button>
-              {deleteError && (
-                <div data-pwid="song-delete-error" className="text-sm text-red-400">{deleteError}</div>
-              )}
-            </div>
-          )}
-        </aside>
+            {editing && (
+              <div className="rounded-lg border border-red-500/20 p-4 space-y-2">
+                <h2 className="text-sm font-semibold text-zinc-300">Danger zone</h2>
+                <button
+                  data-pwid="song-delete"
+                  type="button"
+                  onClick={remove}
+                  className="px-4 py-2 rounded-md border border-red-500/20 text-sm text-red-400 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Delete song
+                </button>
+                {deleteError && (
+                  <div data-pwid="song-delete-error" className="text-sm text-red-400">{deleteError}</div>
+                )}
+              </div>
+            )}
+          </aside>
+        </div>
       )}
 
       {editing && (
