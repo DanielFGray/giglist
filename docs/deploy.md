@@ -3,8 +3,9 @@
 GigList runs on the cluster that the `roamancer` repository manages; its `ops` command releases
 it. The public URL is `VITE_ROOT_URL` in `cartridge.json`, written `<public-url>` below. Traefik
 is the public edge, and `cartridge.json` routes the whole public host to the `giglist-api` Nomad
-job. That one process serves the API, `/healthz`, the graphile-worker runner, and the built browser app from `dist/` (`src/server/pages.ts`). Only `NODE_ENV=production`
-serves the app; development serves it from Vite.
+job. That one process serves the API, `/healthz`, the graphile-worker runner, and the built
+browser app from `dist/` (`src/server/pages.ts`). Only `NODE_ENV=production` serves the app;
+development serves it from Vite.
 
 Live setlist events stay in one API process's memory (`services/liveHub.ts`), so keep
 `giglist-api` at one instance.
@@ -113,9 +114,10 @@ for Email Sending and give the token `Email Sending: Edit`
 ([Cloudflare's SMTP setup](https://developers.cloudflare.com/email-service/get-started/send-emails/)).
 
 `VITE_ROOT_URL` is the public origin in email links. Roamancer's staged copy rewrites that
-entry: a root URL that names the live host becomes a route to the staged job (`giglist-api-staged`), and Compose resolves it to
-the staged tailnet URL. So a staged copy's links name the staged URL, and the live copy's links name
-the public host. The browser calls the API on its own origin.
+entry: a root URL that names the live host becomes a route to the staged job
+(`giglist-api-staged`), and Compose resolves it to the staged tailnet URL. So a staged copy's
+links name the staged URL, and the live copy's links name the public host. The browser calls the
+API on its own origin.
 
 `worker/worker.ts` provides the `Mailer` layer once. A provider failure rejects the job, so
 Graphile Worker retries it. Run the worker's tests with `bun run test:unit`.
@@ -143,8 +145,8 @@ endpoints that send email refuse requests, and login keeps working.
 
 ## Backups
 
-The cluster backs up every database: `restic-backups-postgres` on the database host
-writes a nightly `pg_dumpall` to R2. `nixos/backup-operations.md` in `roamancer` explains how to restore
+The cluster backs up every database: `restic-backups-postgres` on the database host writes a
+nightly `pg_dumpall` to R2. `nixos/backup-operations.md` in `roamancer` explains how to restore
 giglist from it.
 
 ## Check a release
