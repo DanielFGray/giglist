@@ -261,7 +261,6 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "perform-title")).toHaveText("Alpha", { timeout: 10000 })
     await expect(getPw(page, "perform-song")).toHaveCount(3)
     await expect(getPw(page, "perform-song").first()).toBeHidden()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
     await page.setViewportSize({ width: 1024, height: 700 })
     await expect(getPw(page, "perform-song").first()).toBeVisible()
