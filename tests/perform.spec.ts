@@ -164,11 +164,9 @@ test.describe("performance mode", () => {
     await chord.click()
     const panel = getPw(page, "chord-shapes")
     await expect(panel).toBeVisible()
-    const gap = async () => {
-      const chordBox = (await chord.boundingBox())!
-      const panelBox = (await panel.boundingBox())!
-      return Math.round(panelBox.y - chordBox.y)
-    }
+    // Both positions are read in one step, because the page moves between two reads while it auto-scrolls.
+    const gap = async () =>
+      chord.evaluate((el, panel) => Math.round(panel!.getBoundingClientRect().y - el.getBoundingClientRect().y), await panel.elementHandle())
     const beforeY = (await chord.boundingBox())!.y
     const beforeGap = await gap()
 
