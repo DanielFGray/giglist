@@ -18,7 +18,7 @@
     "db:setup": "run-s db:up db:latest worker:schema",
     "db:up": "ops dev db up",
     "db:watch": "bun --env-file=.env -b graphile-migrate watch",
-    "predev": "run-s -s db:ensure",
+    "predev": "bun install --frozen-lockfile && run-s -s db:ensure",
     "dev": "run-p -s dev:client dev:server db:watch",
     "dev:client": "bun --env-file=.env -b vite",
     "dev:server": "bun --watch src/server/main.ts",
