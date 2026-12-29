@@ -60,16 +60,7 @@ const parkUntilNextSave = (cause: Cause.Cause<unknown>): Effect.Effect<never> =>
   Effect.logError(
     "The API failed to start; fix the error and save a watched file, and bun --watch restarts the process",
     Cause.pretty(cause),
-  ).pipe(
-    Effect.andThen(
-      Effect.sync(() => {
-        // A fiber parked on `Effect.never` suspends without holding the event
-        // loop; this timer is what keeps the process, and so the watcher, alive.
-        setInterval(() => {}, 2_147_483_647)
-      }),
-    ),
-    Effect.andThen(Effect.never),
-  );
+  ).pipe(Effect.andThen(Effect.never));
 
 BunRuntime.runMain(
   Layer.launch(MainLive).pipe(

@@ -1,28 +1,35 @@
 #!/usr/bin/env bun
 /**
- * The development loop's schema-rebuild check.
+ * The development loop's restart check: the API comes back on its own after a
+ * schema rebuild and after a boot that failed.
  *
- * A migration that recreates a function with a different result type leaves the
- * running API holding a cached plan that no longer matches, and a request that
- * uses it answers 500 with `[0A000] cached plan must not change result type`.
- * graphile-migrate's `afterCurrent` hook restarts the API (and the worker in it)
- * after `current.sql` runs, so no request meets the stale plan.
+ * Schema rebuild. A migration that recreates a function with a different result
+ * type leaves the running API holding a cached plan that no longer matches, and
+ * a request that uses it answers 500 with `[0A000] cached plan must not change
+ * result type`. graphile-migrate's `afterCurrent` hook restarts the API (and the
+ * worker in it) after `current.sql` runs, so no request meets the stale plan. A
+ * restart is proved by the API's new database connections (the driver clears a
+ * stale plan after one failed request, so recovery alone is not proof);
+ * `/healthz` then reports the worker and both pools, and the warmed page
+ * answers 200.
  *
- * This runs against the test suites' scratch database (`giglist_dev_test`, which
- * it rebuilds) and a copy of `migrations/`, so it never touches the development
- * database or the checked-in `current.sql`. It starts a real
- * `graphile-migrate watch` and edits `current.sql` under it, so the path tested
- * is the one `bun run db:watch` takes. A restart is proved by the API's new
- * database connections (the driver clears a stale plan after one failed
- * request, so recovery alone is not proof); `/healthz` then reports the worker
- * and both pools, and the warmed page answers 200. Run it alone, with no other
- * suite running on this machine: the hook restarts any `bun --watch` API started
- * from this checkout, including a development server or a suite's, and `ops dev
- * db reset` rebuilds a database on the shared cluster. The API runs under `bun
- * --watch`, as `bun run dev` runs it.
+ * Failed boot. A save that adds a contract group before its handler is
+ * provided makes the API fail to boot with `HttpApiGroup "publicUsers" not
+ * found`. The process must stay alive after that failure, because an exit ends
+ * `bun --watch` with it, and the save that fixes the error must restart the
+ * API with nobody rerunning `bun run dev`.
+ *
+ * Both run on the test suites' scratch database (`giglist_dev_test`, which the
+ * check rebuilds once) and on a copy of the source in a temporary folder. The
+ * copy is where the check saves its edits and where the restart hook writes,
+ * so the checkout, its `current.sql` and any API watching it are untouched.
+ * The API is started with the copy's `bun run dev:server`, so the command
+ * tested is the one in package.json, and the schema edit goes through a real
+ * `graphile-migrate watch`. Run it alone, with no other suite running on this
+ * machine: `ops dev db reset` rebuilds a database on the shared cluster.
  */
-import { spawn, spawnSync } from "node:child_process"
-import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { type ChildProcess, spawn, spawnSync } from "node:child_process"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -32,11 +39,10 @@ const port = "3998"
 const baseUrl = `http://127.0.0.1:${port}`
 const bandSlug = "dev-restart-check"
 const publicBandUrl = `${baseUrl}/api/public/bands/${bandSlug}`
-const graphileMigrate = join(repo, "node_modules/graphile-migrate/dist/cli.js")
-const config = join(repo, ".gmrc.cjs")
 
-// This check is the development loop, so the hook must run: an inherited
-// NODE_ENV=test would make scripts/devRestart.ts skip.
+// This check is the development loop: an inherited NODE_ENV=test would make
+// scripts/devRestart.ts skip, and NODE_ENV=production would make a failed boot
+// exit.
 const env = {
   ...process.env,
   NODE_ENV: "development",
@@ -45,37 +51,76 @@ const env = {
 }
 
 const work = mkdtempSync(join(tmpdir(), "setlist-dev-restart-"))
-const migrations = join(work, "migrations")
-const currentSql = join(migrations, "current/1-current.sql")
-const apiLog = join(work, "api.log")
-const watcherLog = join(work, "migrate.log")
-let api: ReturnType<typeof spawn> | undefined
-let watcher: ReturnType<typeof spawn> | undefined
+const currentSql = join(work, "migrations/current/1-current.sql")
+const runtimeFile = join(work, "src/server/runtime.ts")
+const missingGroup = "publicUsers"
+const missingHandler = "PublicUsersApiGroupLive,"
+
+/** A started process, the output it has written, and its exit code once it ends. */
+interface Running {
+  readonly child: ChildProcess
+  output: string
+  exit: number | null | undefined
+}
+
+let api: Running | undefined
+let watcher: Running | undefined
+
+const cleanUp = () => {
+  stop(api)
+  stop(watcher)
+  rmSync(work, { recursive: true, force: true })
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    cleanUp()
+    process.exit(1)
+  })
+}
 
 try {
   buildDatabase()
-  prepareMigrations()
+  copySource()
   // The watcher builds the schema from the committed migrations and the blank
   // current.sql; later it is the process that sees the edit.
   watcher = startWatcher()
-  await waitForSchema()
+  await until(watcher, "graphile-migrate evaluates current.sql", () =>
+    query(["-Atc", "select count(*) from graphile_migrate.current"])?.trim() === "1")
   api = startApi()
-  await waitForHealth()
+  await until(api, "the API answers a healthy /healthz", healthy)
+
   await seedBand()
   await expectStatus("before the rebuild", 200)
-  const backends = await apiBackends()
+  const backends = apiBackends()
   if (backends.length === 0) {
     throw new Error("the API holds no connection to the test database, so a restart cannot be observed")
   }
   writeCurrentMigration()
-  await waitForApplied()
-  await waitForRestart(backends)
+  await until(watcher, "the watcher applies the edit to current.sql", () =>
+    query(["-Atc", "select pg_get_function_result('app_public.public_band_songs(citext)'::regprocedure)"])
+      ?.includes("id uuid") === true)
+  await until(api, "the API restarts with new database connections after the rebuild", async () => {
+    // The connections are asked first: a health probe makes the API log the
+    // request, and that output would ask again at once while nothing changed.
+    const after = apiBackends()
+    return after.length > 0 && !after.some((pid) => backends.includes(pid)) && (await healthy())
+  })
   await expectStatus("after the rebuild", 200)
   console.log("ok: the watcher applied the edit, the API restarted with new database connections, /healthz is healthy, and the warmed page answers again")
+
+  const wired = readFileSync(runtimeFile, "utf8")
+  const unwired = wired.split("\n").filter((line) => line.trim() !== missingHandler).join("\n")
+  if (unwired === wired) throw new Error(`src/server/runtime.ts no longer provides ${missingHandler} on a line of its own; update the check`)
+  const beforeBreak = api.output.length
+  writeFileSync(runtimeFile, unwired)
+  const failedBoot = api
+  await until(api, `the boot fails on the missing ${missingGroup} group and the API stops answering`, async () =>
+    failedBoot.output.slice(beforeBreak).includes(missingGroup) && !(await healthy()))
+  writeFileSync(runtimeFile, wired)
+  await until(api, "the API answers again after the fixing save, with no manual restart", healthy)
+  console.log("ok: the API process outlived the failed boot, and the fixing save restarted it")
 } finally {
-  stop(api)
-  stop(watcher)
-  rmSync(work, { recursive: true, force: true })
+  cleanUp()
 }
 
 /**
@@ -97,11 +142,19 @@ function buildDatabase() {
   )
 }
 
-/** A copy of the migrations folder, so the check can write its own current.sql. */
-function prepareMigrations() {
-  cpSync(join(repo, "migrations/committed"), join(migrations, "committed"), { recursive: true })
-  cpSync(join(repo, "migrations/afterReset.sql"), join(migrations, "afterReset.sql"))
-  mkdirSync(join(migrations, "current"), { recursive: true })
+/**
+ * The files the API and the watcher read, copied so the check's edits stay out
+ * of the checkout: the source, the committed migrations with a blank
+ * current.sql, and the installed dependencies by link.
+ */
+function copySource() {
+  for (const entry of ["package.json", "tsconfig.json", ".gmrc.cjs", "src", "worker", "generated", "scripts"]) {
+    cpSync(join(repo, entry), join(work, entry), { recursive: true })
+  }
+  symlinkSync(join(repo, "node_modules"), join(work, "node_modules"))
+  cpSync(join(repo, "migrations/committed"), join(work, "migrations/committed"), { recursive: true })
+  cpSync(join(repo, "migrations/afterReset.sql"), join(work, "migrations/afterReset.sql"))
+  mkdirSync(join(work, "migrations/current"), { recursive: true })
   writeFileSync(currentSql, "-- Enter migration here\n")
 }
 
@@ -128,66 +181,92 @@ grant execute on function app_public.public_band_songs(citext) to :DATABASE_VISI
 
 /**
  * `graphile-migrate watch`, as `bun run db:watch` runs it: the process that
- * watches `current.sql` and applies an edit when the file changes.
+ * watches `current.sql` and applies an edit when the file changes. It reads
+ * the copy's config, so its hook restarts the copy's API.
  */
 function startWatcher() {
-  const out = openSync(watcherLog, "w")
-  const child = spawn("bun", [graphileMigrate, "watch", "--config", config], {
-    cwd: work,
-    env,
-    stdio: ["ignore", out, out],
-    // Its own process group, so the watcher and the hook commands it runs stop.
-    detached: true,
-  })
-  closeSync(out)
-  return child
+  return start("bun", [join(work, "node_modules/graphile-migrate/dist/cli.js"), "watch", "--config", join(work, ".gmrc.cjs")])
 }
 
 function startApi() {
-  const out = openSync(apiLog, "w")
-  const child = spawn("bun", ["--watch", "src/server/main.ts"], {
-    cwd: repo,
-    env: {
-      ...env,
-      PORT: port,
-      RATE_LIMIT: "off",
-      PLACES_URL: "",
-      MAIL_PROVIDER: "capture",
-    },
-    stdio: ["ignore", out, out],
-    // Its own process group, so the watcher and the process it runs both stop.
-    detached: true,
-  })
-  closeSync(out)
-  return child
+  return start("bun", ["run", "dev:server"], { PORT: port, RATE_LIMIT: "off", PLACES_URL: "", MAIL_PROVIDER: "capture" })
 }
 
-function stop(child: ReturnType<typeof spawn> | undefined) {
-  if (child?.pid === undefined) return
+/** Starts a command in the copy, in its own process group so `stop` ends its children too. */
+function start(command: string, args: string[], extra: NodeJS.ProcessEnv = {}): Running {
+  const child = spawn(command, args, {
+    cwd: work,
+    env: { ...env, ...extra },
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  })
+  const running: Running = { child, output: "", exit: undefined }
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.on("data", (chunk: Buffer) => {
+      running.output += chunk.toString()
+    })
+  }
+  child.on("exit", (code) => {
+    running.exit = code
+  })
+  return running
+}
+
+function stop(running: Running | undefined) {
+  if (running?.child.pid === undefined) return
   try {
-    process.kill(-child.pid, "SIGTERM")
+    process.kill(-running.child.pid, "SIGTERM")
   } catch {
     // Already gone.
   }
 }
 
-/** The watcher has run the committed migrations and evaluated current.sql. */
-async function waitForSchema() {
-  const deadline = Date.now() + 60_000
-  while (Date.now() < deadline) {
-    if (query(["-Atc", "select count(*) from graphile_migrate.current"])?.trim() === "1") return
-    await sleep(200)
-  }
-  throw new Error(`graphile-migrate did not evaluate current.sql:\n${tail(watcherLog)}`)
-}
-
-async function waitForHealth() {
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    if (await healthy()) return
-    await sleep(200)
-  }
-  throw new Error("the API did not answer a healthy /healthz")
+/**
+ * Resolves when `reached` holds. It is asked once at the start and again each
+ * time the process writes output, because every state the check waits for is
+ * one the process reports: the watcher prints each migration it runs, and the
+ * API logs when it listens, when its worker connects and when a health probe
+ * finds the worker not yet running. The wait fails when the process exits or
+ * after `limit` ms.
+ */
+function until(running: Running, what: string, reached: () => boolean | Promise<boolean>, limit = 60_000) {
+  return new Promise<void>((resolve, reject) => {
+    let asking = false
+    let askAgain = false
+    const finish = (error?: Error) => {
+      clearTimeout(timer)
+      running.child.stdout?.off("data", ask)
+      running.child.stderr?.off("data", ask)
+      running.child.off("exit", exited)
+      if (error) reject(error)
+      else resolve()
+    }
+    const fail = (why: string) => finish(new Error(`${why}: ${what}\n${tail(running.output)}`))
+    const ask = async () => {
+      if (asking) {
+        askAgain = true
+        return
+      }
+      asking = true
+      try {
+        do {
+          askAgain = false
+          if (await reached()) return finish()
+        } while (askAgain)
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error(String(error)))
+      } finally {
+        asking = false
+      }
+    }
+    const exited = (code: number | null) => fail(`the process exited with code ${String(code)} before`)
+    const timer = setTimeout(() => fail(`no result after ${limit} ms waiting until`), limit)
+    running.child.stdout?.on("data", ask)
+    running.child.stderr?.on("data", ask)
+    running.child.on("exit", exited)
+    if (running.exit !== undefined) exited(running.exit)
+    else void ask()
+  })
 }
 
 /** A public band with its song list on, so the page calls `public_band_songs`. */
@@ -215,43 +294,8 @@ async function expectStatus(what: string, status: number) {
   if (response.status !== status) throw new Error(`${what}: expected ${status}, got ${response.status}: ${body}`)
 }
 
-/** The watcher has applied the edit: the function now returns the new column. */
-async function waitForApplied() {
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    const result = query(["-Atc", "select pg_get_function_result('app_public.public_band_songs(citext)'::regprocedure)"])
-    if (result?.includes("id uuid")) return
-    await sleep(200)
-  }
-  throw new Error(`the watcher did not apply the edit to current.sql:\n${tail(watcherLog)}`)
-}
-
-/**
- * The stale plan is what the hook clears, but recovery alone does not prove it:
- * @effect/sql-pg 4.2.0 evicts a plan that answered `0A000` and the next request
- * re-parses it (src/PgConnection: isStalePreparedStatement, the error-phase
- * ReadyForQuery branch), so a request fails once and then works without any
- * restart. A restart closes the API's connections, so new backend pids on the
- * test database are the proof that the hook ran; `/healthz` then says the new
- * process has its worker and both pools ready.
- */
-async function waitForRestart(before: Array<string>) {
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    if (await healthy()) {
-      const after = await apiBackends()
-      if (after.length > 0 && !after.some((pid) => before.includes(pid))) return
-    }
-    await sleep(200)
-  }
-  const page = await fetch(publicBandUrl).catch(() => undefined)
-  throw new Error(
-    `the API did not restart after the rebuild; the page answers ${page?.status ?? "nothing"} and its connections are ${(await apiBackends()).join(", ") || "gone"}:\n${tail(apiLog)}`,
-  )
-}
-
 /** The backend pids the API's login holds on the test database. */
-async function apiBackends() {
+function apiBackends() {
   const result = query([
     "-Atc",
     `select pid from pg_stat_activity where datname = '${database}' and usename = '${apiUser()}'`,
@@ -283,8 +327,8 @@ function psql(args: string[], label: string) {
   run("psql", [env.DATABASE_URL, ...args], { label })
 }
 
-function tail(file: string) {
-  return readFileSync(file, "utf8").split("\n").slice(-20).join("\n")
+function tail(output: string) {
+  return output.split("\n").slice(-20).join("\n")
 }
 
 /**
@@ -308,8 +352,4 @@ function withDatabase(url: string | undefined, name: string) {
   const parsed = new URL(url)
   parsed.pathname = `/${name}`
   return parsed.toString()
-}
-
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
 }
