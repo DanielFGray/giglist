@@ -45,7 +45,7 @@ exception when insufficient_privilege then
 end $$;
 rollback;
 
--- An outsider writes no songs, and does not learn the band exists.
+-- An outsider writes no songs to the band.
 begin;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000c2');
 do $$
