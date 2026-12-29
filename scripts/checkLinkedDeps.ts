@@ -3,17 +3,13 @@
  * checkLinkedDeps — the pin guard for the local checks.
  *
  * A github: dependency can be linked by hand: `ln -s ~/build/gigbag
- * node_modules/gigbag.js` makes typecheck, lint and the suites read the kit's
- * working copy whatever bun.lock pins, so they pass against code the pin does
- * not have. On 2026-11-14 the lock pinned v0.1.0 while this app needed the
- * kit's charts and player modules (first in v0.3.0), and only the pre-push
- * verify, which installs into a fresh tree, caught it. The kit is now gigbag,
- * installed as `gigbag.js`; `@danielfgray/stompbox` is the other github: pin
- * and the same hazard.
+ * node_modules/gigbag.js` makes typecheck, lint and the suites read the
+ * dependency's working copy whatever bun.lock pins, so they pass against code
+ * the pin does not have, and only a fresh install shows the difference.
  *
  * For every dependency whose spec is `github:owner/repo#ref`, this inspects
  * the installed package. A real install is the pin, so there is nothing to
- * check. A symlink is resolved: if it is not its own git checkout, that
+ * check. A symlink is resolved: if it is not inside a git checkout, that
  * fails; if its HEAD is not the commit bun.lock resolved the spec to, that
  * fails, saying which side is ahead; uncommitted changes in the checkout
  * warn, because the link exists precisely to develop the dependency against
