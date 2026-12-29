@@ -793,8 +793,9 @@ test.describe("chart editor", () => {
     await page.goto(`/band/${bandId}/songs/${songId}`)
     await getPw(page, "chart-edit").click()
 
-    const before = await getPw(page, "placed-chord").count()
     const first = getPw(page, "placed-chord").first()
+    await expect(first).toBeVisible()
+    const before = await getPw(page, "placed-chord").count()
     // The target stays in view: a native drag does not scroll the page.
     await first.dragTo(segment(page, "saved"))
     await expect(getPw(page, "placed-chord")).toHaveCount(before)
