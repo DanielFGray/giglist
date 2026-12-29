@@ -68,8 +68,13 @@ export const AcceptInvitationPayload = S.Struct({
 
 export const AcceptInvitationSuccess = S.Struct({ bandId: S.String })
 
+/** The band's part of `/b/<slug>`; `bands_slug_check` in the database is the same rule. */
+const BandSlug = S.String.pipe(
+  S.check(S.isPattern(/^[a-zA-Z0-9_-]*$/, { message: "A slug holds only letters, digits, hyphens and underscores" })),
+)
+
 export const CreateBandPayload = S.Struct({
-  slug: S.String,
+  slug: BandSlug,
   name: S.String,
 })
 

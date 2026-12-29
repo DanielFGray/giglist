@@ -57,6 +57,7 @@ select pg_temp.check(
   (select page_theme = '<h1>{BandName}</h1>' and page_options ->> 'color:Accent' = '#ff0000'
    from app_public.public_band('test-rls-band')),
   'public_band returns the theme and its options');
+select pg_temp.check(pg_temp.rejects($$update app_public.bands set slug = 'test.rls.band' where slug = 'test-rls-band'$$), 'a slug cannot hold a dot');
 select pg_temp.check(pg_temp.rejects($$update app_public.bands set page_options = '["#ff0000"]' where slug = 'test-rls-band'$$), 'options must be an object');
 select pg_temp.check(pg_temp.rejects($$update app_public.bands set page_theme = repeat('x', 200001) where slug = 'test-rls-band'$$), 'a theme has a size limit');
 update app_public.bands set is_public = false where slug = 'test-rls-band';

@@ -28,6 +28,17 @@ describe("bands over HTTP", () => {
       expect(members).toEqual([])
     }).pipe(Effect.provide(TestHttpClientLive)))
 
+  // /b/<slug> with a dot reads as a file name, so a full page load answers 404.
+  it.effect("a band slug with a dot is refused", () =>
+    Effect.gen(function* () {
+      const owner = yield* signedIn(`slug_owner_${runId}`)
+      const refused = yield* postJson(owner, "/my/bands", { slug: `st.vincent-${runId}`, name: "St. Vincent" })
+      expect(refused.status).toBe(400)
+      // The database's check also answers 400, but names no issue.
+      expect(yield* refused.json).toMatchObject({ issues: [{ path: ["payload", "slug"] }] })
+      expect(yield* listBands(owner)).toEqual([])
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
   it.effect("an emailed invitation to an address the invitee has not verified is accepted only with its code", () =>
     Effect.gen(function* () {
       const owner = yield* signedIn(`invite_owner_${runId}`)
