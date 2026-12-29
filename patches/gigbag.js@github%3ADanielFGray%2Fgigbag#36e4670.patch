@@ -1,0 +1,109 @@
+diff --git a/dist/charts/score-chart.d.ts b/dist/charts/score-chart.d.ts
+index c0d7e4076b62c7337e820bd9a847aa7a8b65fc8e..063ded7c7c27f4fb2d27a6d918108dcabfc48c3b 100644
+--- a/dist/charts/score-chart.d.ts
++++ b/dist/charts/score-chart.d.ts
+@@ -29,3 +29,20 @@ export type ScoreChart = {
+  * the key they suggest.
+  */
+ export declare function chartFromScore(score: model.Score): ScoreChart | null;
++/**
++ * The score's bars in playing order (`at` is each bar's start in ticks) and its
++ * chords on that timeline.
++ */
++export declare function scoreChords(score: model.Score): {
++    readonly played: ReadonlyArray<{
++        readonly bar: model.MasterBar;
++        readonly at: number;
++        readonly pass: number;
++    }>;
++    readonly chords: ReadonlyArray<{
++        readonly at: number;
++        readonly name: string;
++    }>;
++    readonly key: MusicalKey | null;
++    readonly inferred: boolean;
++};
+diff --git a/dist/charts/score-chart.js b/dist/charts/score-chart.js
+index b060b5449f0a1f883b401463b8921efcfeef8d96..fedd9ad5a0f24267d511db59bdf45520c891939d 100644
+--- a/dist/charts/score-chart.js
++++ b/dist/charts/score-chart.js
+@@ -1,3 +1,4 @@
++import { midi } from "@coderline/alphatab";
+ import { keyOfChords } from "./lyrics.js";
+ import { noteInKey } from "./numeral.js";
+ import { TICKS_PER_QUARTER } from "./score-bars.js";
+@@ -10,15 +11,24 @@ import { spell } from "./spelling.js";
+  * the key they suggest.
+  */
+ export function chartFromScore(score) {
+-    const played = playedBars(score);
+-    const named = namedChords(score, played);
+-    const inferred = new Set(named.map((c) => playedIndexAt(played, c.at))).size < played.length / 2;
+-    const { chords, key } = inferred ? spelledInKey(inferChords(score, played)) : { chords: named, key: keyOf(named) };
++    const { played, chords, key, inferred } = scoreChords(score);
+     const syllables = sungSyllables(score, lyricTrack(score), played);
+     if (chords.length === 0 && syllables.length === 0)
+         return null;
+     return { text: layout(played, chords, breakLines(syllables)), key, inferred, sung: syllables.length > 0 };
+ }
++/**
++ * The score's bars in playing order and its chords on that timeline: the
++ * author's names when they cover at least half the bars, else chords worked out
++ * from the notes.
++ */
++export function scoreChords(score) {
++    const played = playedBars(score);
++    const named = namedChords(score, played);
++    const inferred = new Set(named.map((c) => playedIndexAt(played, c.at))).size < played.length / 2;
++    const { chords, key } = inferred ? spelledInKey(inferChords(score, played)) : { chords: named, key: keyOf(named) };
++    return { played, chords, key, inferred };
++}
+ /** The longest lyric line that fits a phone held upright. */
+ const MAX_LINE = 48;
+ /** Chord-only lines hold four bars, each `BAR_WIDTH` columns wide. */
+@@ -106,34 +116,19 @@ function layout(played, chords, lines) {
+     chordLinesBefore(Infinity);
+     return out.join("\n");
+ }
+-/** The master bars in playing order: one level of repeats, with alternate endings. */
++/** The master bars in the order alphaTab plays them; `pass` counts a bar's earlier soundings, which picks its lyric line. */
+ function playedBars(score) {
+-    const bars = score.masterBars;
+-    const out = [];
++    const generator = new midi.MidiFileGenerator(score, null, new midi.AlphaSynthMidiFileHandler(new midi.MidiFile()));
++    generator.generate();
++    const passes = new Map();
+     let at = 0;
+-    let start = 0;
+-    let pass = 0;
+-    for (let i = 0; i < bars.length; i++) {
+-        const bar = bars[i];
+-        if (bar.isRepeatStart && i !== start) {
+-            start = i;
+-            pass = 0;
+-        }
+-        const skipped = bar.alternateEndings !== 0 && (bar.alternateEndings & (1 << pass)) === 0;
+-        if (!skipped) {
+-            out.push({ bar, at, pass });
+-            at += bar.calculateDuration();
+-        }
+-        if (bar.repeatCount > 0 && pass < bar.repeatCount - 1) {
+-            pass++;
+-            i = start - 1;
+-        }
+-        else if (bar.repeatCount > 0) {
+-            pass = 0;
+-            start = i + 1;
+-        }
+-    }
+-    return out;
++    return generator.tickLookup.masterBars.map(({ masterBar: bar }) => {
++        const pass = passes.get(bar.index) ?? 0;
++        passes.set(bar.index, pass + 1);
++        const played = { bar, at, pass };
++        at += bar.calculateDuration();
++        return played;
++    });
+ }
+ /** The chords the author named, on any track, in playing order; the first one wins a shared tick. */
+ function namedChords(score, played) {

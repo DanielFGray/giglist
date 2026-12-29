@@ -10,20 +10,25 @@ The build writes the license text of every npm package in the client bundle to `
 
 ## Code adapted
 
+- **stompbox page-view beacon**: the client tracker and server route record page views and filter bots. <https://github.com/DanielFGray/effect-stompbox>
+
 - **postgres.garden**: production-only exclusion of testing handlers in `src/server/main.ts` follows `../postgres.garden/server/index.ts`.
 
 - **graphile-starter**: the user, session, email and organization migrations in `migrations/`, the three-schema layout, and the email jobs and templates in `worker/` follow it. MIT License, Copyright © 2020 Graphile Ltd. <https://github.com/graphile/starter>. License text: <https://github.com/graphile/starter/blob/main/GRAPHILE_STARTER_LICENSE.md>
 
 ## Services
 
-- **Cloudflare Email Service**: the Cloudflare `Mailer` layer in `worker/email/mailer.ts` follows its authenticated SMTP submission settings. <https://developers.cloudflare.com/email-service/get-started/send-emails/>
-
 - **Gravatar**: a new account's default `avatar_url` is the Gravatar image for its signup email, addressed by the SHA-256 hash of the trimmed, lowercased email per the Gravatar image API (`src/server/gravatar.ts`). <https://docs.gravatar.com/api/avatars/images/>
+
+## Assets
+
+- **Material Symbols "music_note"**: the glyph path in `public/favicon.svg` (and the `.ico` built from it) is Google's Material Symbols music-note icon, scaled onto the app's dark tile. Apache-2.0. <https://fonts.google.com/icons>
 
 ## Fonts
 
 - **Bravura** by Steinberg Media Technologies: the music font that alphaTab serves, and that `src/components/ChordStaff.tsx` draws staff glyphs with. SIL Open Font License 1.1. <https://github.com/steinbergmedia/bravura>. Glyph names follow SMuFL: <https://w3c.github.io/smufl/latest/>
-- **DM Sans** and **JetBrains Mono**: loaded from Google Fonts. SIL Open Font License 1.1. <https://fonts.google.com/specimen/DM+Sans>, <https://fonts.google.com/specimen/JetBrains+Mono>
+- **DM Sans** and **JetBrains Mono**: the app's own text fonts, packaged by Fontsource (`@fontsource-variable/dm-sans`, `@fontsource-variable/jetbrains-mono`) and served from the app's origin, so a page load never waits on a font host. SIL Open Font License 1.1, which the Fontsource packages carry too. <https://fontsource.org/fonts/dm-sans>, <https://fontsource.org/fonts/jetbrains-mono>
+- **DM Sans**, **Anton** and **Special Elite**: the profile and band theme documents (`src/components/user-theme.html`, `src/components/themes/`) are documents of their own and load these fonts from Google Fonts, which is why the CSP names those hosts. SIL Open Font License 1.1. <https://fonts.google.com/specimen/Anton>, <https://fonts.google.com/specimen/Special+Elite>
 
 ## Research
 
@@ -31,8 +36,6 @@ The build writes the license text of every npm package in the client bundle to `
 - **OWASP Bot Management and Anti-Automation Cheat Sheet**: the feedback form's spam trap follows the cheat sheet's hidden-field honeypot — a plainly named field (`website`) that sits off the page, is never tabbed to, and is refused server-side when filled (`src/api/feedback.ts`, `src/components/FeedbackDialog.tsx`). <https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html>
 
 ## Libraries with conditions beyond MIT
-
-- **AWS SDK for JavaScript**: `@aws-sdk/client-sesv2` sends production email through Amazon SES. Apache-2.0. <https://github.com/aws/aws-sdk-js-v3>
 
 - **ChordSheetJS**: reaches GigList through the kit's chart modules (`gigbag.js/charts/lyrics` and the modules that import it), so it is in the client bundle. GPL-2.0-only. The kit's `ATTRIBUTIONS.md` states the condition. <https://github.com/martijnversluis/ChordSheetJS>
 - **alphaTab**: draws and plays scores and phrases. MPL-2.0. <https://alphatab.net>

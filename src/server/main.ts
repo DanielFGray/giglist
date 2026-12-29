@@ -1,4 +1,7 @@
 // @entrypoint: the server process, which launches the layer that serves the API and runs the worker.
+// Imported for its side effect: scripts/devRestart.ts rewrites this module so
+// `bun --watch` restarts the process after a schema rebuild.
+import "./devRestart"
 import { Cause, Config, Effect, Layer } from "effect";
 import { BunRedis, BunRuntime } from "@effect/platform-bun";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";

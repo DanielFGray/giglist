@@ -25,6 +25,19 @@ unique positive integer prefix, we've started you off with
 `current/1-current.sql` but you can add more if it helps you structure your
 migration more cleanly.
 
+## The development API and current/\*.sql
+
+`bun run dev` runs graphile-migrate in watch mode beside the API. After an edit
+that changes `current.sql`'s SQL (an edit that leaves the normalized SQL the
+same is skipped), graphile-migrate runs the `afterCurrent` hook in `.gmrc.cjs`,
+which restarts the API and the worker inside it. The restart is needed because a
+rebuilt schema gives recreated types and functions new ids, and the running
+process keeps pooled connections whose prepared statements name the old ones;
+the first request that uses one answers 500 with `[0A000] cached plan must not
+change result type` (the driver clears that plan after the failure, so the loop
+loses one request per connection that cached it). `bun run check:dev-restart`
+proves the loop end to end.
+
 **IMPORTANT**: because we use `ignoreRBAC: false` in PostGraphile's
 configuration, new tables _will not show up_ until you `GRANT` permissions on
 them.

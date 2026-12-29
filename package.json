@@ -7,6 +7,7 @@
     "build": "bun run client:build",
     "check:production": "bash scripts/checkProduction.sh",
     "check:boot-recovery": "bun scripts/checkBootRecovery.ts",
+    "check:dev-restart": "bun scripts/checkDevRestart.ts",
     "client:build": "vite build",
     "server:build": "vite build",
     "db:ensure": "bun scripts/dbEnsure.ts",
@@ -41,12 +42,13 @@
     "prepare:hooks": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install --reset-hooks-path"
   },
   "dependencies": {
-    "@aws-sdk/client-sesv2": "^3.1166.0",
     "@coderline/alphatab": "1.9.0",
-    "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.6.2",
+    "@danielfgray/stompbox": "github:DanielFGray/effect-stompbox#v0.7.0",
     "@effect/platform-bun": "^4.2.0",
     "@effect/platform-node": "^4.2.0",
     "@effect/sql-pg": "^4.2.0",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@tanstack/query-db-collection": "^1.5.1",
     "@tanstack/react-db": "^1.0.0-rc.1.4",
     "@tanstack/react-form": "^1.33.5",
@@ -58,6 +60,7 @@
     "graphile-worker": "^0.18.0",
     "html-to-text": "^10.0.1",
     "htmlparser2": "^12.0.0",
+    "isbot": "^5.2.4",
     "kysely": "^0.29.8",
     "kysely-codegen": "^0.20.0",
     "lodash.template": "^4.18.1",
@@ -78,7 +81,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/router-generator": "1.168.0",
     "@tanstack/router-plugin": "^1.169.0",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "1.5.0",
     "@types/html-to-text": "^9.0.4",
     "@types/lodash.template": "^4.5.3",
     "@types/mjml": "^5.4.2",
@@ -103,6 +106,8 @@
     "rule-tests"
   ],
   "patchedDependencies": {
-    "@coderline/alphatab@1.9.0": "patches/@coderline%2Falphatab@1.9.0.patch"
+    "@coderline/alphatab@1.9.0": "patches/@coderline%2Falphatab@1.9.0.patch",
+    "@danielfgray/stompbox@github:DanielFGray/effect-stompbox#4b063f9": "patches/@danielfgray%2Fstompbox@github%3ADanielFGray%2Feffect-stompbox#4b063f9.patch",
+    "gigbag.js@github:DanielFGray/gigbag#36e4670": "patches/gigbag.js@github%3ADanielFGray%2Fgigbag#36e4670.patch"
   }
 }

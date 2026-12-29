@@ -1,5 +1,5 @@
 # Stage 1: install dependencies and build the browser assets
-FROM oven/bun:1.4.4 AS builder
+FROM oven/bun:1.5.0 AS builder
 WORKDIR /app
 
 COPY package.json bun.lock ./
@@ -9,8 +9,9 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run client:build
 
-# Stage 2: production runtime. The API runs from source with Bun, as in `bun run start`.
-FROM oven/bun:1.4.4 AS runtime
+# Stage 2: production runtime. The API runs from source with Bun. The CMD starts the server
+# directly: no `bun run` parent sits between the server and the stop signal.
+FROM oven/bun:1.5.0 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
@@ -31,8 +32,8 @@ COPY worker ./worker
 COPY migrations ./migrations
 COPY .gmrc.cjs ./
 
-# The browser assets, for the static host that serves dist/
+# The browser assets. The API process serves them from dist/ (src/server/pages.ts).
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 3000
-CMD ["bun", "run", "start"]
+CMD ["bun", "src/server/main.ts"]

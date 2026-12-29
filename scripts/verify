@@ -6,4 +6,6 @@ set -euo pipefail
 
 bun run typecheck
 bun run lint
+# The build comes first: src/server/csp.test.ts reads the built dist/index.html.
+bun run client:build
 bun run test:unit

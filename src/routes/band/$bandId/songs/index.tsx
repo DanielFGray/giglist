@@ -1,11 +1,13 @@
 import { useState } from "react"
-import { Link, createFileRoute, useRouter } from "@tanstack/react-router"
+import { Link, createFileRoute, redirect, useRouter } from "@tanstack/react-router"
 import { Option, Schema as S } from "effect"
-import { songs, type SongInfo, type SongUpdateData } from "~/api/client"
+import { songs, type SongInfo, type SongListInfo, type SongUpdateData } from "~/api/client"
+import { ChartKind } from "~/api/songs"
 import { errorMessage } from "~/components/form"
 import { DURATION, formatDuration, parseDuration } from "~/components/duration"
 import { BLANK_SONG } from "~/components/SongForm"
 import { Grid, type GridColumn } from "~/components/Grid"
+import { confirmAndRemoveSong } from "~/components/remove-song"
 import { keepOrder } from "~/components/grid-keys"
 import { matchKeys } from "~/components/key-options"
 import { button } from "~/components/ui/button"
@@ -22,6 +24,8 @@ type SortKey = (typeof SortKey)["Type"]
 const SongSearch = S.Struct({
   q: S.optional(S.String),
   sort: S.optional(SortKey),
+  /** The spreadsheet, for editing the catalog; absent is the reading list. */
+  edit: S.optional(S.Literal(true)),
 })
 
 type SongSearchParams = (typeof SongSearch)["Type"]
@@ -35,7 +39,17 @@ export const Route = createFileRoute("/band/$bandId/songs/")({
       onNone: () => EMPTY_SEARCH,
       onSome: (value) => value,
     }),
-  loader: async ({ params }) => ({ songs: await songs.byBand(params.bandId) }),
+  // Only `edit` is a dependency: the list reloads when the mode changes, not on every keystroke in the search.
+  loaderDeps: ({ search }) => ({ edit: search.edit }),
+  loader: async ({ params, deps }) => {
+    const list = await songs.byBand(params.bandId)
+    // An empty catalog has nothing to read, so it opens in edit mode. The redirect puts that in the URL,
+    // so the mode does not change under the person when the first song makes the catalog non-empty.
+    if (list.length === 0 && deps.edit !== true) {
+      throw redirect({ to: "/band/$bandId/songs", params, search: { edit: true }, replace: true })
+    }
+    return { songs: list }
+  },
   component: SongCatalog,
 })
 
@@ -68,20 +82,12 @@ function SongCatalog() {
   const search = Route.useSearch()
   const sort = search.sort ?? "added"
   const q = search.q ?? ""
+  const editing = search.edit === true
   const navigate = Route.useNavigate()
   const router = useRouter()
 
   const needle = q.trim().toLowerCase()
   const sorted = list.filter((song) => needle === "" || matches(song, needle)).toSorted(COMPARATORS[sort])
-
-  // The grid sorts when the sort or search changes, not when a cell does: an
-  // edited or new row keeps its place until the person sorts again.
-  const view = `${sort}\u0000${needle}`
-  const [order, setOrder] = useState({ view, keys: sorted.map((song) => song.id) })
-  const keys = order.view === view ? keepOrder(order.keys, sorted.map((song) => song.id)) : sorted.map((song) => song.id)
-  if (order.view !== view || keys.join() !== order.keys.join()) setOrder({ view, keys })
-  const byId = new Map(list.map((song) => [song.id, song]))
-  const rows = keys.flatMap((id) => byId.get(id) ?? [])
 
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
@@ -103,30 +109,40 @@ function SongCatalog() {
     }
   }
 
-  const update = async (song: SongInfo, data: SongUpdateData) => {
-    await songs.update(song.id, data)
-    await router.invalidate()
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Songs</h1>
           <p className="text-sm text-zinc-500 mt-1">
-            Your band's song catalog. Type in a cell to change it; type a title in the last row to add a song.
+            {editing
+              ? "Your band's song catalog. Type in a cell to change it; type a title in the last row to add a song."
+              : "Your band's song catalog. Open a song to see its charts."}
           </p>
         </div>
-        <button
-          type="button"
-          data-pwid="song-new"
-          disabled={adding}
-          onClick={() => void add()}
-          title="A blank song opened in the editor; a Guitar Pro file added to it fills in its title and details"
-          className="px-4 py-2 rounded-md bg-[var(--color-amber-accent)] text-zinc-950 text-sm font-semibold hover:brightness-110 transition shrink-0 cursor-pointer disabled:opacity-60"
-        >
-          Add from a score
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {list.length > 0 && (
+            <Link
+              to="/band/$bandId/songs"
+              params={{ bandId }}
+              search={(prev) => ({ ...prev, edit: editing ? undefined : true })}
+              data-pwid="songs-edit-toggle"
+              className={button({ size: "md" })}
+            >
+              {editing ? "Done" : "Edit songs"}
+            </Link>
+          )}
+          <button
+            type="button"
+            data-pwid="song-new"
+            disabled={adding}
+            onClick={() => void add()}
+            title="A blank song opened in the editor; a Guitar Pro file added to it fills in its title and details"
+            className="px-4 py-2 rounded-md bg-[var(--color-amber-accent)] text-zinc-950 text-sm font-semibold hover:brightness-110 transition cursor-pointer disabled:opacity-60"
+          >
+            Add from a score
+          </button>
+        </div>
       </div>
 
       {addError && <div data-pwid="song-new-error" className="text-sm text-red-400">{addError}</div>}
@@ -171,31 +187,115 @@ function SongCatalog() {
         </label>
       </div>
 
-      {needle !== "" && rows.length === 0 && (
+      {needle !== "" && sorted.length === 0 && (
         <p data-pwid="songs-no-match" className="text-sm text-zinc-500">No songs match “{q}”.</p>
       )}
 
-      <Grid
-        label="Songs"
-        pwid="songs-grid"
-        rows={rows}
-        rowKey={(song) => song.id}
-        columns={songColumns(update)}
-        newRow={{
-          column: "title",
-          placeholder: list.length === 0 ? "Type a song title to start" : "New song…",
-          create: async (title) => {
-            const created = await songs.create({ ...BLANK_SONG, band_id: bandId, title })
-            await router.invalidate()
-            return created
-          },
-        }}
-        actions={(song) => <SongActions bandId={bandId} song={song} onDeleted={() => router.invalidate()} />}
-      />
-      <p className="text-xs text-zinc-500">
-        Arrows or Tab move · type or Enter to edit · Enter saves and goes down · Esc cancels · Delete clears
-      </p>
+      {editing ? (
+        <SongGrid bandId={bandId} list={list} sorted={sorted} view={`${sort}\u0000${needle}`} />
+      ) : (
+        <SongList bandId={bandId} songs={sorted} />
+      )}
+      {editing && (
+        <p className="text-xs text-zinc-500">
+          Arrows or Tab move · type or Enter to edit · Enter saves and goes down · Esc cancels · Delete clears
+        </p>
+      )}
     </div>
+  )
+}
+
+/**
+ * The catalog as a reading list: each row is one link to its song, so the
+ * keyboard, middle-click and a phone tap all open it as any link does.
+ */
+function SongList({ bandId, songs: rows }: { bandId: string; songs: ReadonlyArray<SongListInfo> }) {
+  return (
+    <ul className="divide-y divide-[var(--color-border-subtle)] rounded-lg border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)]">
+      {rows.map((song) => (
+        <li key={song.id}>
+          <Link
+            to="/band/$bandId/songs/$songId"
+            params={{ bandId, songId: song.id }}
+            data-pwid="song-row"
+            className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-3 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-amber-accent)]"
+          >
+            <span className="min-w-0 flex-1 truncate font-medium">{song.title}</span>
+            {song.artist && <span className="min-w-0 max-w-full truncate text-sm text-zinc-400">{song.artist}</span>}
+            {song.key && <span className="text-sm text-zinc-300 tabular-nums">{song.key}</span>}
+            {song.duration_seconds !== null && (
+              <span className="text-sm text-zinc-400 tabular-nums">{formatDuration(song.duration_seconds)}</span>
+            )}
+            <span className="text-xs text-zinc-500">{chartsLabel(song.chart_kinds)}</span>
+            {song.draft_chart && (
+              <span data-pwid="song-draft" className="ml-2 text-xs text-amber-300">
+                Draft chart
+              </span>
+            )}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const CHART_KIND_ORDER: ReadonlyArray<readonly [typeof ChartKind.Type, string]> = [
+  ["score", "Score"],
+  ["lyrics", "Chords"],
+]
+
+/** What a song has, in words: its chart kinds in score-then-chords order, or none. */
+const chartsLabel = (kinds: ReadonlyArray<typeof ChartKind.Type>): string => {
+  const labels = CHART_KIND_ORDER.filter(([kind]) => kinds.includes(kind)).map(([, label]) => label)
+  return labels.length === 0 ? "No charts" : labels.join(", ")
+}
+
+/**
+ * The spreadsheet of the catalog. It keeps the order the rows were shown in
+ * until the sort or search changes (`view`), so an edited row keeps its place.
+ */
+function SongGrid({
+  bandId,
+  list,
+  sorted,
+  view,
+}: {
+  bandId: string
+  list: ReadonlyArray<SongInfo>
+  sorted: ReadonlyArray<SongInfo>
+  view: string
+}) {
+  const router = useRouter()
+  const [order, setOrder] = useState({ view, keys: sorted.map((song) => song.id) })
+  const keys = order.view === view ? keepOrder(order.keys, sorted.map((song) => song.id)) : sorted.map((song) => song.id)
+  if (order.view !== view || keys.join() !== order.keys.join()) setOrder({ view, keys })
+  const byId = new Map(list.map((song) => [song.id, song]))
+  const rows = keys.flatMap((id) => byId.get(id) ?? [])
+
+  const update = async (song: SongInfo, data: SongUpdateData) => {
+    await songs.update(song.id, data)
+    await router.invalidate()
+  }
+
+  return (
+    <Grid
+      label="Songs"
+      pwid="songs-grid"
+      rows={rows}
+      rowKey={(song) => song.id}
+      columns={songColumns(update)}
+      newRow={{
+        column: "title",
+        placeholder: list.length === 0 ? "Type a song title to start" : "New song…",
+        create: async (title) => {
+          const created = await songs.create({ ...BLANK_SONG, band_id: bandId, title })
+          await router.invalidate()
+          return created
+        },
+      }}
+      leading={(song) => <OpenCharts bandId={bandId} song={song} />}
+      actions={(song) => <DeleteSong song={song} onDeleted={() => router.invalidate()} />}
+    />
   )
 }
 
@@ -299,20 +399,27 @@ function wholeNumber(text: string, min: number, max: number, name: string): numb
   return value
 }
 
-function SongActions({ bandId, song, onDeleted }: { bandId: string; song: SongInfo; onDeleted: () => void }) {
+/** The link to a song's charts, at the row's start in edit mode. Outside the keyboard grid, so arrows skip it. */
+function OpenCharts({ bandId, song }: { bandId: string; song: SongInfo }) {
+  return (
+    <Link
+      to="/band/$bandId/songs/$songId"
+      params={{ bandId, songId: song.id }}
+      data-pwid="song-open"
+      tabIndex={-1}
+      className={button({ size: "xs" })}
+    >
+      Charts
+    </Link>
+  )
+}
+
+/** Delete at the row's end, away from the charts link. It asks first; see `confirmAndRemoveSong`. */
+function DeleteSong({ song, onDeleted }: { song: SongInfo; onDeleted: () => void }) {
   const [error, setError] = useState<string | null>(null)
   return (
     <span className="inline-flex items-center gap-1.5">
       {error && <span data-pwid="song-delete-error" className="text-xs text-red-400">{error}</span>}
-      <Link
-        to="/band/$bandId/songs/$songId"
-        params={{ bandId, songId: song.id }}
-        data-pwid="song-open"
-        tabIndex={-1}
-        className={button({ size: "xs" })}
-      >
-        Charts
-      </Link>
       <button
         type="button"
         data-pwid="song-delete"
@@ -321,8 +428,7 @@ function SongActions({ bandId, song, onDeleted }: { bandId: string; song: SongIn
         onClick={async () => {
           setError(null)
           try {
-            await songs.remove(song.id)
-            onDeleted()
+            if (await confirmAndRemoveSong(song)) onDeleted()
           } catch (e) {
             setError(errorMessage(e))
           }

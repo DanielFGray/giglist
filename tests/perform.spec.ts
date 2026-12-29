@@ -20,8 +20,12 @@ test.describe("performance mode", () => {
     // The song list heads each setlist with its name.
     await expect(getPw(page, "perform-set-heading")).toHaveText(["Set 1", "Encore"])
 
-    // The overlay covers the whole window.
-    const box = (await getPw(page, "perform").boundingBox())!
+    // The overlay is a modal dialog over the whole window, and takes focus.
+    const stage = getPw(page, "perform")
+    await expect(stage).toHaveAttribute("role", "dialog")
+    await expect(stage).toHaveAccessibleName("Performance mode: Friday")
+    await expect(stage).toBeFocused()
+    const box = (await stage.boundingBox())!
     expect(box).toMatchObject({ x: 0, y: 0, width: 1280, height: 720 })
 
     // Arrow key: Beta, in the key its entry overrides to, with the player's mark and no editing tools.
@@ -35,10 +39,13 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "marks-toolbar")).toHaveCount(0)
 
     // A tapped chord shows its shapes; Escape then closes the shapes and stays on stage.
-    await getPw(page, "chart-chord").filter({ hasText: /^Bb$/ }).first().click()
+    const chord = getPw(page, "chart-chord").filter({ hasText: /^Bb$/ }).first()
+    await chord.click()
+    await expect(getPw(page, "chord-shapes")).toHaveAttribute("role", "dialog")
     await expect(getPw(page, "chord-shapes")).toHaveAttribute("aria-label", "Bb on guitar")
     await page.keyboard.press("Escape")
     await expect(getPw(page, "chord-shapes")).toHaveCount(0)
+    await expect(chord).toBeFocused()
     await expect(getPw(page, "perform-title")).toHaveText("Beta")
 
     // The stage's own Chord diagrams setting, in its View panel: Off makes a chord text that opens nothing.
@@ -85,6 +92,107 @@ test.describe("performance mode", () => {
     await page.keyboard.press("Escape")
     await expect(getPw(page, "gig-perform")).toBeVisible({ timeout: 10000 })
     await expect(getPw(page, "perform")).toHaveCount(0)
+  })
+
+  test("Escape closes the View panel without leaving the stage", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, gigId } = await createGig(page)
+    await page.goto(`/band/${bandId}/gigs/${gigId}/perform?at=2`)
+    await expect(getPw(page, "perform-title")).toHaveText("Beta", { timeout: 10000 })
+
+    await getPw(page, "perform-settings-open").click()
+    await getPw(page, "perform-diagrams").selectOption("staff")
+    await getPw(page, "perform-diagrams").focus()
+    await page.keyboard.press("Escape")
+
+    await expect(getPw(page, "perform-settings")).toBeHidden()
+    await expect(getPw(page, "perform-title")).toHaveText("Beta")
+    await expect(page).toHaveURL(/\/perform/)
+  })
+
+  test("a chord panel opened on stage keeps the stage palette in light mode, while a song page keeps the page palette", async ({ page, testing }) => {
+    await page.addInitScript(() => localStorage.setItem("setlist-theme", "light"))
+    await testing.login()
+    const { bandId, gigId } = await createGig(page)
+    await page.goto(`/band/${bandId}/gigs/${gigId}/perform?at=2`)
+    await expect(getPw(page, "lyrics-chart")).toBeVisible({ timeout: 10000 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("light"))).toBe(true)
+
+    const panelColors = (panel: ReturnType<typeof getPw>) =>
+      panel.evaluate((el) => ({
+        inStage: el.closest(".stage") !== null,
+        background: getComputedStyle(el.parentElement!).backgroundColor,
+        color: getComputedStyle(el).color,
+      }))
+
+    await getPw(page, "chart-chord").filter({ hasText: /\S/ }).first().click()
+    const stagePanel = getPw(page, "chord-shapes")
+    await expect(stagePanel).toBeVisible()
+    const onStage = await panelColors(stagePanel)
+    expect(onStage.inStage).toBe(true)
+    expect(onStage.background).toBe("rgb(22, 22, 25)")
+    expect(onStage.color).not.toBe("rgb(28, 25, 23)")
+    await page.keyboard.press("Escape")
+
+    const songs = (await (await page.request.get(`/api/songs/band/${bandId}`)).json()) as Array<{ id: string; title: string }>
+    const beta = songs.find((song) => song.title === "Beta")!
+    await page.goto(`/band/${bandId}/songs/${beta.id}`)
+    await expect(getPw(page, "lyrics-chart")).toBeVisible({ timeout: 10000 })
+    await getPw(page, "chart-chord").filter({ hasText: /\S/ }).first().click()
+    const songPanel = getPw(page, "chord-shapes")
+    await expect(songPanel).toBeVisible()
+    const onSongPage = await panelColors(songPanel)
+    expect(onSongPage.inStage).toBe(false)
+    expect(onSongPage.background).toBe("rgb(250, 250, 249)")
+    expect(onSongPage.color).toBe("rgb(28, 25, 23)")
+  })
+
+  test("the chord panel stays open and follows its chord when the stage scrolls or auto-scrolls", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, gigId } = await createGig(page)
+    await page.setViewportSize({ width: 1280, height: 600 })
+    await page.goto(`/band/${bandId}/gigs/${gigId}/perform?at=2`)
+    await expect(getPw(page, "lyrics-chart")).toBeVisible({ timeout: 10000 })
+    const scroller = getPw(page, "perform-scroller")
+    await scroller.evaluate((el) => {
+      const pad = document.createElement("div")
+      pad.style.height = "4000px"
+      el.appendChild(pad)
+    })
+
+    const chord = getPw(page, "chart-chord").filter({ hasText: /\S/ }).first()
+    await chord.click()
+    const panel = getPw(page, "chord-shapes")
+    await expect(panel).toBeVisible()
+    const gap = async () => {
+      const chordBox = (await chord.boundingBox())!
+      const panelBox = (await panel.boundingBox())!
+      return Math.round(panelBox.y - chordBox.y)
+    }
+    const beforeY = (await chord.boundingBox())!.y
+    const beforeGap = await gap()
+
+    await scroller.evaluate((el) => {
+      el.scrollTop += 60
+    })
+    await expect.poll(async () => (await chord.boundingBox())!.y).toBeLessThan(beforeY - 30)
+    await expect(panel).toBeVisible()
+    await expect.poll(gap).toBe(beforeGap)
+
+    const scroll = getPw(page, "perform-scroll")
+    // Start the stage's auto-scroll without a press outside the panel (which
+    // would close the panel); its first ticks must keep the panel with the chord.
+    await scroll.evaluate((el) => {
+      const button = el as HTMLElement
+      button.click()
+      button.click()
+      button.click()
+    })
+    const start = await scroller.evaluate((el) => el.scrollTop)
+    await expect.poll(async () => (await scroller.evaluate((el) => el.scrollTop)) - start, { timeout: 10000 }).toBeGreaterThan(10)
+    await expect(panel).toBeVisible()
+    await expect.poll(gap).toBe(beforeGap)
+    await scroll.evaluate((el) => (el as HTMLElement).click())
   })
 
   test("a setlist's own stage page plays only its songs, and Escape goes back to it", async ({ page, testing }) => {
@@ -192,6 +300,22 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "score-viewer")).toBeVisible({ timeout: 20000 })
     await expect(getPw(page, "perform-diagrams")).toHaveCount(0)
     await expect(getPw(page, "perform-show-chords-above")).toHaveCount(0)
+  })
+
+  test("a draft chord chart says on stage that it is a draft", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, gigId } = await createGig(page)
+    // The first song has no chart; the score's upload writes it a draft.
+    const entries = (await (await page.request.get(`/api/gigs/${gigId}/entries`)).json()) as Array<{ song_id: string }>
+    const upload = await page.request.post(
+      `/api/scores?${new URLSearchParams({ song_id: entries[0]!.song_id, name: "Sung", file_name: "amazing-grace.gp" })}`,
+      { data: readFileSync(new URL("./fixtures/amazing-grace.gp", import.meta.url)), headers: { "content-type": "application/octet-stream" } },
+    )
+    expect(upload.ok(), await upload.text()).toBe(true)
+
+    await page.goto(`/band/${bandId}/gigs/${gigId}/perform?at=1`)
+    await expect(getPw(page, "chart-draft")).toContainText("worked out from the notes", { timeout: 10000 })
+    await expect(getPw(page, "lyrics-chart")).toContainText("Amazing")
   })
 
   test("auto-scroll moves a long chart down and stops when switched off", async ({ page, testing }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { Menu, MenuItem, Popover, Separator } from "react-aria-components"
+import { Menu, MenuItem, Separator } from "react-aria-components"
 import { usePointerDrag, type Point } from "./pointer-drag"
+import { Popover } from "./ui/Popover"
 
 /**
  * The grip in the left margin of a block (a line, a phrase or a section). Dragging
@@ -83,7 +84,7 @@ export function BlockHandle({
         onOpenChange={setOpen}
         placement="bottom start"
         offset={4}
-        className="w-52 rounded-md border border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] py-1 font-sans text-sm shadow-lg outline-none"
+        className="w-52 py-1 font-sans text-sm"
       >
         <Menu aria-label={`Actions for ${label}`} data-pwid="block-menu" autoFocus="first" onClose={() => setOpen(false)} className="outline-none">
           {actions.map((action) => (

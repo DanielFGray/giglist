@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs"
 import type { Page } from "@playwright/test"
-import { test, expect, getPw, lineAction, TEST_PASSWORD, testSlug } from "./helpers"
+import { test, expect, getPw, lineAction, createBareChart, TEST_PASSWORD, testSlug } from "./helpers"
 
 /** Create a band for the logged-in user and return its id. Band-scoped routes
  *  carry the id in the path, so a song spec needs one before it can deep-link. */
@@ -55,7 +56,9 @@ test.describe("songs", () => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-grid"))
 
+    // An empty catalog has nothing to read, so the bare list opens in edit mode.
     await page.goto(`/band/${bandId}/songs`)
+    await expect(page).toHaveURL(/edit=true/)
     await newTitle(page).click()
     for (const title of ["Roadhouse Blues", "Hey Joe", "Gloria"]) {
       await page.keyboard.type(title)
@@ -86,7 +89,7 @@ test.describe("songs", () => {
     const bandId = await createBand(page, testSlug("songs-pending"))
     await createSong(page, bandId, { title: "Seven Nation Army", artist: "The White Stripes", tempo_bpm: 124 })
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     const cell = column(page, "artist").first()
     await expect(cell).toHaveText("The White Stripes", { timeout: 10000 })
 
@@ -120,7 +123,7 @@ test.describe("songs", () => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-tab"))
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     await newTitle(page).click()
     await page.keyboard.type("Wonderwall")
     await page.keyboard.press("Tab")
@@ -132,7 +135,8 @@ test.describe("songs", () => {
     }
     const cells = () => rows(page).first().locator("td")
     // The key column offers the keys that match what was typed, and Tab takes the first.
-    await expect(cells()).toHaveText(["Wonderwall", "Oasis", "Em", "87", "4:18", "2", "Capo 2, strummed", /Charts/])
+    // The open-charts link and Delete sit outside the keyboard grid, at the row's ends.
+    await expect(cells()).toHaveText([/Charts/, "Wonderwall", "Oasis", "Em", "87", "4:18", "2", "Capo 2, strummed", "Delete"])
 
     await column(page, "tempo").click()
     await page.keyboard.type("120")
@@ -152,7 +156,7 @@ test.describe("songs", () => {
     const bandId = await createBand(page, testSlug("songs-bad"))
     await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     await column(page, "tempo").click()
     await page.keyboard.type("fast")
     await page.keyboard.press("Enter")
@@ -170,15 +174,74 @@ test.describe("songs", () => {
     await expect(column(page, "title")).toHaveText("Everlong")
   })
 
-  test("deletes a song from its row", async ({ page, testing }) => {
+  test("deletes a song from its row once the prompt is accepted", async ({ page, testing }) => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-delete"))
     await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     await expect(rows(page)).toHaveCount(1, { timeout: 10000 })
+    page.once("dialog", (dialog) => dialog.accept())
     await getPw(page, "song-delete").click()
     await expect(rows(page)).toHaveCount(0, { timeout: 10000 })
+  })
+
+  test("the row's Delete asks first, and dismissing the prompt keeps the song", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-delete-dismiss"))
+    await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+
+    await page.goto(`/band/${bandId}/songs?edit=true`)
+    await expect(rows(page)).toHaveCount(1, { timeout: 10000 })
+
+    // The prompt names the song and says its charts go with it, so a click on
+    // the Delete beside Charts is not enough to lose either.
+    let message: string | null = null
+    page.once("dialog", (dialog) => {
+      message = dialog.message()
+      void dialog.dismiss()
+    })
+    await getPw(page, "song-delete").click()
+    await expect.poll(() => message).toBe(`Delete "Everlong" and all its charts?`)
+
+    // The song is still there after a reload, so the dismissed prompt sent no delete.
+    await page.reload()
+    await expect(column(page, "title")).toHaveText(["Everlong"], { timeout: 10000 })
+  })
+
+  test("the editor's danger zone asks the same question: dismissing keeps the song, accepting deletes it", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-delete-editor"))
+    const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+
+    // At the default 720px height the sticky edit bar covers the danger zone's
+    // Delete at every scroll position, so a mouse cannot reach it; the window
+    // this test uses is tall enough to clear the bar.
+    await page.setViewportSize({ width: 1280, height: 1000 })
+    await page.goto(`/band/${bandId}/songs/${songId}?edit=true`)
+    await expect(getPw(page, "song-delete")).toBeVisible({ timeout: 10000 })
+
+    // One shared confirm-and-remove: the danger zone asks the row's question.
+    let mode: "dismiss" | "accept" = "dismiss"
+    const messages: Array<string> = []
+    page.on("dialog", (dialog) => {
+      messages.push(dialog.message())
+      void (mode === "dismiss" ? dialog.dismiss() : dialog.accept())
+    })
+
+    await getPw(page, "song-delete").click()
+    await expect.poll(() => messages).toEqual([`Delete "Everlong" and all its charts?`])
+    // The song survived the dismissal: the catalog still lists it.
+    await page.goto(`/band/${bandId}/songs?edit=true`)
+    await expect(column(page, "title")).toHaveText(["Everlong"], { timeout: 10000 })
+
+    // Accepting deletes the song and the editor leaves for the catalog. The catalog is
+    // now empty, so it opens in edit mode: the URL gains edit=true by redirect.
+    await page.goto(`/band/${bandId}/songs/${songId}?edit=true`)
+    mode = "accept"
+    await getPw(page, "song-delete").click()
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs\\?edit=true$`))
+    await expect(column(page, "title")).toHaveCount(0, { timeout: 10000 })
   })
 
   test("a sort is applied when asked: an edited row keeps its place until the next sort", async ({ page, testing }) => {
@@ -187,7 +250,7 @@ test.describe("songs", () => {
     await createSong(page, bandId, { title: "Apple", artist: "The As", tempo_bpm: 140 })
     await createSong(page, bandId, { title: "Mango", artist: "The Ms", tempo_bpm: 120 })
 
-    await page.goto(`/band/${bandId}/songs?sort=title`)
+    await page.goto(`/band/${bandId}/songs?sort=title&edit=true`)
     await expect(column(page, "title")).toHaveText(["Apple", "Mango"], { timeout: 10000 })
     await column(page, "title").first().click()
     await page.keyboard.type("Zucchini")
@@ -209,7 +272,7 @@ test.describe("songs", () => {
     await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
 
     await page.goto(`/band/${bandId}/songs`)
-    await getPw(page, "song-open").click()
+    await getPw(page, "song-row").click()
 
     await expect(getPw(page, "song-edit")).toBeVisible({ timeout: 10000 })
     await expect(getPw(page, "song-title")).toBeDisabled()
@@ -264,7 +327,7 @@ test.describe("songs", () => {
       // The score's own title names the chart.
       await expect(getPw(page, "score-form-name")).toHaveValue("Blackbird")
       await getPw(page, "score-form-submit").click()
-      await expect(getPw(page, "score-viewer")).toBeVisible({ timeout: 10000 })
+      await expect(getPw(page, "score-form")).toHaveCount(0, { timeout: 10000 })
     }
 
     const untitled = await createSong(page, bandId, { title: "Untitled song", artist: null as unknown as string, tempo_bpm: null as unknown as number })
@@ -330,7 +393,7 @@ test.describe("songs", () => {
     await expect(getPw(page, "chart-chord").filter({ hasText: "G" })).toHaveCount(1)
     await expect(getPw(page, "chart")).toHaveCount(1)
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     await expect(column(page, "title")).toHaveText(["Named Later"], { timeout: 10000 })
   })
 
@@ -341,7 +404,7 @@ test.describe("songs", () => {
     await createSong(page, bandId, { title: "Apple", artist: "The As", tempo_bpm: 140 })
     await createSong(page, bandId, { title: "Mango", artist: "The Ms", tempo_bpm: 120 })
 
-    await page.goto(`/band/${bandId}/songs`)
+    await page.goto(`/band/${bandId}/songs?edit=true`)
     // The default order is the order the songs were added.
     await expect(column(page, "title")).toHaveText(["Zebra", "Apple", "Mango"], { timeout: 10000 })
 
@@ -356,6 +419,87 @@ test.describe("songs", () => {
 
     await getPw(page, "songs-search").fill("nothing matches this")
     await expect(getPw(page, "songs-no-match")).toBeVisible({ timeout: 5000 })
+  })
+
+  test("the catalog reads as a list: each row links to its song with the charts it has", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-reading"))
+    const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+    await createBareChart(page, songId)
+    await createSong(page, bandId, { title: "Bare", artist: "Nobody", tempo_bpm: 90 })
+
+    await page.goto(`/band/${bandId}/songs`)
+    const everlong = getPw(page, "song-row").filter({ hasText: "Everlong" })
+    await expect(everlong).toHaveAttribute("href", `/band/${bandId}/songs/${songId}`, { timeout: 10000 })
+    await expect(everlong).toContainText("Chords")
+    await expect(getPw(page, "song-row").filter({ hasText: "Bare" })).toContainText("No charts")
+
+    // The reading list has no delete and no grid: a row is only a link.
+    await expect(getPw(page, "song-delete")).toHaveCount(0)
+    await expect(getPw(page, "songs-grid")).toHaveCount(0)
+
+    await everlong.click()
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs/${songId}$`))
+  })
+
+  test("a row names both kinds of chart a song has", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-kinds"))
+    const songId = await createSong(page, bandId, { title: "Blackbird", artist: "The Beatles", tempo_bpm: 94 })
+    await createBareChart(page, songId)
+    const score = await page.request.post(
+      `/api/scores?${new URLSearchParams({ song_id: songId, name: "Score", file_name: "amazing-grace.gp" })}`,
+      { data: readFileSync(new URL("./fixtures/amazing-grace.gp", import.meta.url)), headers: { "content-type": "application/octet-stream" } },
+    )
+    expect(score.ok(), `upload score failed: ${await score.text()}`).toBe(true)
+
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(getPw(page, "song-row")).toContainText("Score, Chords", { timeout: 10000 })
+  })
+
+  test("a phone-width catalog with long names does not scroll sideways", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-phone"))
+    await createSong(page, bandId, {
+      title: "Supercalifragilisticexpialidocious-and-then-some-more-letters-with-no-spaces-at-all",
+      artist: "An Artist With A Very Long Name That Keeps Going Well Past The Edge Of A Phone",
+      tempo_bpm: 120,
+    })
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(getPw(page, "song-row")).toHaveCount(1, { timeout: 10000 })
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    )
+    expect(overflow, "the reading list is wider than the phone screen").toBeLessThanOrEqual(0)
+  })
+
+  test("Edit songs opens the grid in the URL; Back returns to the list, and Done returns from the grid", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-toggle"))
+    const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+
+    await page.goto(`/band/${bandId}/songs`)
+    await expect(getPw(page, "song-row")).toHaveCount(1, { timeout: 10000 })
+    await getPw(page, "songs-edit-toggle").click()
+    await expect(page).toHaveURL(/edit=true/)
+    await expect(getPw(page, "songs-grid")).toBeVisible()
+
+    // The open-charts link is the row's first cell; Delete is its last.
+    const firstCell = rows(page).first().locator("td").first()
+    await expect(firstCell.locator(`[data-pwid="song-open"]`)).toHaveAttribute("href", `/band/${bandId}/songs/${songId}`)
+
+    await page.goBack()
+    await expect(getPw(page, "songs-grid")).toHaveCount(0)
+    await expect(getPw(page, "song-row")).toHaveCount(1)
+    await page.goForward()
+    await expect(getPw(page, "songs-grid")).toBeVisible()
+
+    await getPw(page, "songs-edit-toggle").click()
+    await expect(getPw(page, "songs-grid")).toHaveCount(0)
+    await expect(page).not.toHaveURL(/edit=true/)
+    await expect(getPw(page, "song-row")).toHaveCount(1)
   })
 
   test("refuses a user who is not a member of the band", async ({

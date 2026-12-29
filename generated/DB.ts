@@ -4,7 +4,7 @@
  */
 
 import type { ColumnType } from "kysely"
-import type { ChartChange } from "../src/api/charts"
+import type { AlignmentEntry, ChartChange } from "../src/api/charts"
 import type { MarkBody, MarkScope } from "../src/api/marks"
 import type { musicalKey } from "../src/api/songs"
 
@@ -141,6 +141,10 @@ export interface AppPublicBands {
 export interface AppPublicCharts {
   created_at: Generated<Timestamp>
   created_by: Generated<string | null>
+  /**
+   * Null for a chart a person wrote, edited or approved. 'generated': written from a score and untouched. 'unchecked': lyrics that a person pasted or an agent added, which nobody checked.
+   */
+  draft: Generated<"generated" | "unchecked" | null>
   id: Generated<string>
   kind: "lyrics" | "score"
   name: string
@@ -170,6 +174,13 @@ export interface AppPublicChartRevisions {
    * ChordPro text of a lyrics chart. Players edit it as chords over lyrics; directives and alphaTex pass through as written.
    */
   source: string | null
+}
+
+export interface AppPublicChartAlignments {
+  /** [{start, end, bars: [[from, to]], guess}] (docs/adr/0014). */
+  lines: JsonColumn<ReadonlyArray<typeof AlignmentEntry.Type>>
+  revision_id: string
+  score_revision_id: string
 }
 
 export interface AppPublicMarks {
@@ -411,6 +422,7 @@ export interface DB {
   "app_public.band_invitations": AppPublicBandInvitations
   "app_public.band_memberships": AppPublicBandMemberships
   "app_public.bands": AppPublicBands
+  "app_public.chart_alignments": AppPublicChartAlignments
   "app_public.chart_revisions": AppPublicChartRevisions
   "app_public.charts": AppPublicCharts
   "app_public.marks": AppPublicMarks

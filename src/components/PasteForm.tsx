@@ -2,7 +2,7 @@ import { useState } from "react"
 import { scores, type ChartInfo } from "~/api/client"
 import { pasteTarget, type ChartDoc } from "gigbag.js/charts/doc"
 import { pastedPassage } from "gigbag.js/charts/lyrics"
-import { readScore } from "./AddScore"
+import { loadScore } from "./AddScore"
 import { errorMessage, TextAreaField } from "./form"
 import { ReadChartFile } from "./ReadChartFile"
 import { button } from "./ui/button"
@@ -39,9 +39,12 @@ export function PasteForm({
     setError(null)
     setReading(true)
     try {
-      const read = await readScore(await scores.file(chart.revision_id))
-      if (read?.chart) setText(read.chart.text)
-      else setError(read ? "That score has no chords or lyrics to read" : "That score could not be read")
+      const score = await loadScore(await scores.file(chart.revision_id))
+      if (!score) return setError("That score could not be read")
+      const { chartFromScore } = await import("gigbag.js/charts/score-chart")
+      const read = chartFromScore(score)
+      if (read) setText(read.text)
+      else setError("That score has no chords or lyrics to read")
     } catch (e) {
       setError(errorMessage(e))
     } finally {

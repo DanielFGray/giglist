@@ -1,9 +1,11 @@
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
+import { pageViewRoute } from "@danielfgray/stompbox/pageviews/server"
 import { HttpApiBuilder } from "effect/http-api"
 import { Features } from "@danielfgray/stompbox/delivery"
 import { ApiPool, OwnerPool, Visitor } from "@danielfgray/stompbox/visitor"
 import { GigListApi } from "../api/contracts"
+import { PAGE_VIEW_PATH } from "../api/pageViews"
 import { AuthApiGroupLive } from "./httpapi/auth"
 import { BandsApiGroupLive } from "./httpapi/bands"
 import { PublicBandsApiGroupLive } from "./httpapi/publicBands"
@@ -23,7 +25,9 @@ import { Bands } from "./services/bands"
 import { PublicUsers } from "./services/publicUsers"
 import { Songs } from "./services/songs"
 import { Marks } from "./services/marks"
+import { Alignments } from "./services/alignments"
 import { Charts } from "./services/charts"
+import { ScoreDrafter } from "./services/draftChart"
 import { Setlists } from "./services/setlists"
 import { Gigs } from "./services/gigs"
 import { SessionMiddlewareLive } from "./httpapi/session"
@@ -34,6 +38,7 @@ import { toHttpError } from "./dbErrors"
 import { HealthLive } from "./httpapi/health"
 import { RequestSpanHeaders, TracingLayer } from "./tracing"
 import { nodeEnv } from "./config"
+import { BuiltPagesLive, DistRoot, PagesUntraced } from "./pages"
 import { RateLimiterValkey } from "./services/rateLimiter"
 import { Worker } from "../../worker/worker"
 
@@ -101,6 +106,8 @@ export const AppLayer = Layer.mergeAll(
   Songs.layer,
   Marks.layer,
   Charts.layer,
+  Alignments.layer,
+  ScoreDrafter.layer,
   Setlists.layer,
   Gigs.layer,
 )
@@ -109,18 +116,31 @@ export const AppLayer = Layer.mergeAll(
  * Every API route, with AppLayer, and no listener. The API tests call it
  * in-process (src/server/test/apiHarness.ts), so no test starts a worker.
  */
-export const HttpApiLive = Layer.mergeAll(ApiLive, TestingLive).pipe(Layer.provideMerge(AppLayer))
+export const HttpApiLive = Layer.mergeAll(ApiLive, TestingLive, pageViewRoute(PAGE_VIEW_PATH)).pipe(Layer.provideMerge(AppLayer))
 
 /**
- * The server process: it serves the API and `/healthz`, and runs the
+ * In production the API's port also serves the built browser app from `dist/`, so one origin
+ * carries both. Development serves the pages from Vite, and tests need none.
+ */
+const PagesLive = Layer.unwrap(
+  Effect.gen(function* () {
+    const mode = yield* nodeEnv
+    if (mode !== "production") return Layer.empty
+    return BuiltPagesLive.pipe(Layer.provide(DistRoot.layer))
+  }),
+)
+
+/**
+ * The server process: it serves the API, `/healthz` and, in production, the built pages, and runs the
  * graphile-worker runner. Route handlers take their services per request, so
  * AppLayer is provided to the served layer as well; both uses share one
  * instance. The entry point provides the HTTP server and the Valkey client.
  */
 export const ServerLive = HttpRouter.serve(
   // `/healthz` probes the database pools that HttpApiLive opens.
-  HealthLive.pipe(Layer.provideMerge(HttpApiLive)),
+  Layer.mergeAll(HealthLive, PagesLive).pipe(Layer.provideMerge(HttpApiLive)),
 ).pipe(
+  Layer.provide(PagesUntraced),
   // Each layer is built before the ones above it and released after them, so
   // the runner stops after the server and before the pools, the exporters and
   // the limiter its jobs use.

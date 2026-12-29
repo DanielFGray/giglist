@@ -169,3 +169,57 @@ begin
   end;
 end $$;
 rollback;
+
+-- An alignment joins a lyrics revision to a score revision of the same song (docs/adr/0014).
+begin;
+select pg_temp.as_user('ana_session');
+do $$
+declare
+  v_revision uuid := '00000000-0000-0000-0000-0000000000f2';
+begin
+  begin
+    insert into app_public.chart_alignments (revision_id, score_revision_id, lines) values (v_revision, v_revision, '[]');
+    raise exception 'FAIL: a lyrics revision stood in for a score';
+  exception when insufficient_privilege then
+    perform pg_temp.check(true, 'an alignment needs a score revision of the same song');
+  end;
+end $$;
+rollback;
+
+-- Nor does the score of another of her songs do, when a row is made or when it is changed.
+begin;
+select pg_temp.as_user('ana_session');
+do $$
+declare
+  v_revision uuid := '00000000-0000-0000-0000-0000000000f2';
+  v_song uuid;
+  v_chart uuid;
+  v_own uuid;
+  v_other uuid;
+begin
+  insert into app_public.songs (band_id, title) values ('00000000-0000-0000-0000-0000000000d1', 'Another')
+  returning id into v_song;
+  -- A statement each: the policy on a revision does not see a chart made in its own statement.
+  insert into app_public.charts (song_id, kind, name) values ('00000000-0000-0000-0000-0000000000e1', 'score', 'own')
+  returning id into v_chart;
+  insert into app_public.chart_revisions (chart_id, file_key, file_sha256) values (v_chart, 'own', '\x00')
+  returning id into v_own;
+  insert into app_public.charts (song_id, kind, name) values (v_song, 'score', 'other')
+  returning id into v_chart;
+  insert into app_public.chart_revisions (chart_id, file_key, file_sha256) values (v_chart, 'other', '\x00')
+  returning id into v_other;
+  begin
+    insert into app_public.chart_alignments (revision_id, score_revision_id, lines) values (v_revision, v_other, '[]');
+    raise exception 'FAIL: an alignment took the score of another song';
+  exception when insufficient_privilege then
+    perform pg_temp.check(true, 'an alignment cannot take another song''s score');
+  end;
+  insert into app_public.chart_alignments (revision_id, score_revision_id, lines) values (v_revision, v_own, '[]');
+  begin
+    update app_public.chart_alignments set score_revision_id = v_other where revision_id = v_revision;
+    raise exception 'FAIL: an alignment moved to the score of another song';
+  exception when insufficient_privilege then
+    perform pg_temp.check(true, 'an alignment cannot move to another song''s score');
+  end;
+end $$;
+rollback;
