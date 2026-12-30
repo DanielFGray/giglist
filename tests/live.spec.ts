@@ -96,9 +96,11 @@ test.describe("live setlists", () => {
   })
 
   test("a band member can follow another's song in performance mode until they pick their own", async ({ page, browser, testing }) => {
-    const me = await testing.login()
+    // The longest username allowed, watched from a phone.
+    const me = await testing.login({ username: "a".repeat(64 - testing.username("").length) })
     const { bandId, gigId } = await createGig(page)
     const { context, other } = await joinBand(browser, page, bandId, testing.username("test_second"))
+    await other.setViewportSize({ width: 390, height: 844 })
     const stage = `/band/${bandId}/gigs/${gigId}/perform`
 
     await page.goto(stage)
@@ -106,6 +108,9 @@ test.describe("live setlists", () => {
     await expect(getPw(page, "perform-title")).toHaveText("Alpha", { timeout: 10000 })
     await expect(getPw(other, "perform-title")).toHaveText("Alpha", { timeout: 10000 })
     await expect(getPw(other, "viewer-follow")).toHaveText(`Follow ${me.username} · song 1`, { timeout: 10000 })
+
+    const chip = (await getPw(other, "viewer-follow").boundingBox())!
+    expect(chip.x + chip.width).toBeLessThanOrEqual(390)
 
     await getPw(other, "viewer-follow").click()
     await expect(getPw(other, "viewer-follow")).toContainText(`Following ${me.username}`)
