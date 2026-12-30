@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router"
+import { Option, Schema as S } from "effect"
 import { charts, songs } from "~/api/client"
 import { MUSICAL_KEYS, type MusicalKey } from "gigbag.js/charts/key"
 import { SongEditor } from "~/components/SongEditor"
+import { SearchFlag } from "~/search-params"
 
 export const Route = createFileRoute("/band/$bandId/songs/$songId")({
   // `key` is the key to show the charts in, for example a setlist entry's key.
@@ -10,7 +12,7 @@ export const Route = createFileRoute("/band/$bandId/songs/$songId")({
     const key = MUSICAL_KEYS.find((k) => k === search.key)
     return {
       ...(key ? { key } : {}),
-      ...(search.edit === true ? { edit: true as const } : {}),
+      ...(Option.isSome(S.decodeUnknownOption(SearchFlag)(search.edit)) ? { edit: true as const } : {}),
     }
   },
   loader: async ({ params }) => {
