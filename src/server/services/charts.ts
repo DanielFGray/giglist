@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { Context, Effect, Layer, Schema as S, Struct } from "effect"
+import { Context, Effect, Layer, Option, Schema as S, Struct } from "effect"
+import { type DatabaseError } from "@danielfgray/stompbox/db"
 import { sql } from "kysely"
 import { visitorDb } from "../db"
 import { IdRow, ScoreFileRow } from "../rows"
@@ -65,7 +66,8 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
           )
           .distinctOn("chart_id")
           .orderBy("chart_id")
-          .orderBy("created_at", "desc"),
+          .orderBy("created_at", "desc")
+          .orderBy("id", "desc"),
       )
       const newest = new Map(revisions.map((r) => [r.chart_id, r]))
       return charts.flatMap((chart) => {
@@ -130,7 +132,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       payload: typeof ChartRevisionInsert.Type,
     ) {
       const found = yield* visitorDb.maybe(ChartRow, (k) =>
-        k.selectFrom("app_public.charts").select(CHART_COLUMNS).where("id", "=", id),
+        k.selectFrom("app_public.charts").select(CHART_COLUMNS).where("id", "=", id).forUpdate(),
       )
       if (found._tag === "None") return yield* notMember()
       const chart = found.value
@@ -151,14 +153,28 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
       ) {
         return yield* new ChartRejected({ message: "The changes do not explain the new text" })
       }
-      yield* visitorDb.exec((k) =>
-        k.insertInto("app_public.chart_revisions").values({
-          chart_id: id,
-          parent_id: payload.parent_id,
-          source: payload.source,
-          changes: payload.changes === null ? null : JSON.stringify(payload.changes),
-        }),
-      )
+      yield* visitorDb
+        .exec((k) =>
+          k.insertInto("app_public.chart_revisions").values({
+            chart_id: id,
+            parent_id: payload.parent_id,
+            source: payload.source,
+            changes: payload.changes === null ? null : JSON.stringify(payload.changes),
+          }),
+        )
+        .pipe(
+          Effect.catchTag("DatabaseError", (e): Effect.Effect<never, ChartRevisionConflict | DatabaseError> => {
+            if (
+              Option.exists(
+                e.report,
+                (r) => r.code === "23505" && Option.contains(r.constraint, "idx_chart_revisions_parent_unique"),
+              )
+            ) {
+              return Effect.fail(new ChartRevisionConflict({ message: "The chart changed since you opened it" }))
+            }
+            return Effect.fail(e)
+          }),
+        )
       return yield* present(vouched)
     })
 

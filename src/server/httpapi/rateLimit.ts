@@ -34,12 +34,13 @@ interface Rule {
  * any other name, so the compiler refuses a renamed or unlimited endpoint
  * instead of letting its requests through unlimited.
  */
-const limits = {
+export const limits = {
   login: { by: "ip", limit: 10, window: "5 minutes", whenStoreDown: "allow" },
   register: { by: "ip", limit: 5, window: "1 hour", whenStoreDown: "deny" },
   joinByInvitation: { by: "ip", limit: 5, window: "1 hour", whenStoreDown: "deny" },
   invitationPreview: { by: "ip", limit: 30, window: "1 hour", whenStoreDown: "allow" },
   suggestVenues: { by: "user", limit: 120, window: "10 minutes", whenStoreDown: "allow" },
+  readChartFile: { by: "user", limit: 15, window: "10 minutes", whenStoreDown: "deny" },
   forgotPassword: { by: "ip", limit: 5, window: "1 hour", whenStoreDown: "deny" },
   resetPassword: { by: "ip", limit: 10, window: "1 hour", whenStoreDown: "allow" },
   verifyEmail: { by: "ip", limit: 20, window: "1 hour", whenStoreDown: "allow" },

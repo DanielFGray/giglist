@@ -111,7 +111,7 @@ export class ChartReader extends Context.Service<ChartReader>()("giglist/chartRe
       const format = scanFormat(bytes);
       if (format === null)
         return yield* new ChartFileRejected({ message: "That is not a PDF or an image" });
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "setlist-scan-" }).pipe(Effect.orDie);
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "giglist-scan-" }).pipe(Effect.orDie);
       const file = path.join(dir, format === "pdf" ? "upload.pdf" : "upload");
       yield* fs.writeFile(file, bytes).pipe(Effect.orDie);
       const text = format === "pdf" ? yield* readPdf(dir, file) : yield* ocr(file);

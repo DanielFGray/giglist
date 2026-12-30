@@ -43,10 +43,6 @@ const pluckBuffer = (context: AudioContext, frequency: number): AudioBuffer => {
   return buffer
 }
 
-export const preloadChordPlayer = (): void => {
-  // Nothing to preload; kept for callers.
-}
-
 export const playChord = (frets: ReadonlyArray<number | null>): Promise<void> => {
   const pitches = frets.flatMap((fret, i) => (fret === null ? [] : [STANDARD_TUNING[i]! + fret]))
   return strike(pitches, (context, midi, output) => {

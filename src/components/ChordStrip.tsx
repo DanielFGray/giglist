@@ -2,9 +2,8 @@ import { degrees } from "gigbag.js/charts/degrees"
 import { numeral } from "gigbag.js/charts/numeral"
 import { spell } from "gigbag.js/charts/spelling"
 import { voicings } from "gigbag.js/charts/voicing"
-import { useEffect } from "react"
 import { ChordDiagram } from "./ChordDiagram"
-import { playChord, preloadChordPlayer } from "~/audio/chord"
+import { playChord } from "~/audio/chord"
 import type { ChordDiagrams } from "./ChordShapes"
 import { ChordStaffBlock } from "./ChordStaff"
 import { ChordPianoBlock } from "./PianoDiagram"
@@ -25,9 +24,6 @@ export function ChordStrip({
   shownKey: string | null
   diagrams: Exclude<ChordDiagrams, "off">
 }) {
-  useEffect(() => {
-    preloadChordPlayer()
-  }, [])
   return (
     <div data-pwid="chord-strip" className="flex flex-nowrap gap-3 overflow-x-auto py-2 sm:flex-wrap sm:overflow-visible">
       {chords.map((name) => (

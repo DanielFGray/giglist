@@ -2,7 +2,7 @@ import { useMemo } from "react"
 import { renderDescription } from "./description"
 
 /**
- * Markdown prose (a bio, in the settings preview and on `/u/:username`)
+ * Markdown prose (the bio, in its settings preview)
  * rendered in the app itself, styled by `.markdown` in app.css.
  *
  * The HTML is safe to set: `renderDescription` escapes every tag the author
