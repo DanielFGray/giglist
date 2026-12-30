@@ -11,7 +11,7 @@ import { follow, type Step } from "gigbag.js/charts/follow"
 import { importPasted } from "gigbag.js/charts/lyrics"
 import { AlignmentEntry, type Alignment, type AlignmentTaps, type LyricsMatch } from "../../api/charts"
 import { visitorDb, withAuthContext } from "../db"
-import { IdRow } from "../rows"
+import { IdRow, ScoreFileRow } from "../rows"
 import { placeScoreChords } from "./alignment/chords"
 import { guessBars, MAX_BARS, MAX_LINES } from "./alignment/guess"
 import { chartLines, type ChartLineRef } from "./alignment/lines"
@@ -103,7 +103,7 @@ export class Alignments extends Context.Service<Alignments>()("giglist/alignment
     const scoreBytes = Effect.fnUntraced(function* (songId: string) {
       const revisionId = yield* newestScore(songId)
       if (revisionId === null) return yield* new ChartRejected({ message: "This song has no score to match" })
-      const file = yield* visitorDb.one(S.Struct({ bytes: S.Uint8Array }), (k) =>
+      const file = yield* visitorDb.one(ScoreFileRow, (k) =>
         k.selectFrom("app_public.score_files").select("bytes").where("revision_id", "=", revisionId),
       )
       return { revisionId, bytes: new Uint8Array(file.bytes) }
