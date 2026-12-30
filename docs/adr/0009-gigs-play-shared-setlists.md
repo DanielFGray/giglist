@@ -37,7 +37,7 @@ The Songs page and a setlist's page edit their rows as a grid: arrows and Tab mo
 
 A setlist takes only songs from the catalog. Its song cell lists the catalog's matches as the player types. The song's own columns (artist, length) are read-only there; key, tempo and notes are overrides for this list, shown grey while they follow the song.
 
-The grid is `Grid.tsx`, a `role="grid"` table written for this app. React Aria's `Table` and `useGridCell` take the arrow keys before an input inside a cell can see them, and Tab leaves the table instead of moving to the next cell. Both break typing in a cell. React Aria still does the gig page, where nothing is typed into a row: `GridList` gives the gig's setlists, which reorder by a pointer drag handle (HTML5 drag-and-drop does not start on touch) or the row's arrows, and `ComboBox` picks a setlist or makes one from a typed name.
+The grid is `Grid.tsx`, a `role="grid"` table written for this app. React Aria's `Table` and `useGridCell` take the arrow keys before an input inside a cell can see them, and Tab leaves the table instead of moving to the next cell. Both break typing in a cell. A spike found that React Aria's `Table` can be made to carry the editing with extra key handling, but it replaces too little and adds limits; see docs/adr/0015. React Aria still does the gig page, where nothing is typed into a row: `GridList` gives the gig's setlists, which reorder by a pointer drag handle (HTML5 drag-and-drop does not start on touch) or the row's arrows, and `ComboBox` picks a setlist or makes one from a typed name.
 
 ## Consequences
 
