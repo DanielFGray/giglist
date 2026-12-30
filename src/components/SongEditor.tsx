@@ -132,8 +132,11 @@ export function SongEditor({
     setDeleteError(null)
     try {
       if (!(await confirmAndRemoveSong(song))) return
-      await router.invalidate()
-      await router.navigate({ to: "/band/$bandId/songs", params: { bandId } })
+      // Not `invalidate`: that reloads this route, whose song is gone. Dropping the cache makes the
+      // list load afresh, so it never shows the old row.
+      router.clearCache()
+      // Unsaved edits have no song left to go to, so they do not hold the page. Replaced, so Back cannot reopen the song.
+      await router.navigate({ to: "/band/$bandId/songs", params: { bandId }, replace: true, ignoreBlocker: true })
     } catch (e) {
       setDeleteError(errorMessage(e))
     }

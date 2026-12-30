@@ -240,6 +240,47 @@ test.describe("songs", () => {
     await expect(column(page, "title")).toHaveCount(0, { timeout: 10000 })
   })
 
+  test("deleting from the song's page leaves without asking for the song again or showing its old row", async ({ page, testing }) => {
+    await testing.login()
+    const bandId = await createBand(page, testSlug("songs-delete-leave"))
+    const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
+    await createSong(page, bandId, { title: "Apple", artist: "The As", tempo_bpm: 140 })
+
+    // Opened from the list, so the router holds a list that still has the song.
+    await page.goto(`/band/${bandId}/songs`)
+    await getPw(page, "song-row").filter({ hasText: "Everlong" }).click()
+    await getPw(page, "song-edit").click()
+    // Unsaved edits must not hold the page: there is no song left to save them to.
+    await getPw(page, "song-title").fill("Everlong (acoustic)")
+
+    const reads: Array<string> = []
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url())
+      if (request.method() === "GET" && pathname.endsWith(songId)) reads.push(pathname)
+    })
+    // The list's reload is held, so what shows meanwhile is what the router already had.
+    const listAsked = Promise.withResolvers<void>()
+    const answerList = Promise.withResolvers<void>()
+    await page.route(`**/api/songs/band/${bandId}`, async (route) => {
+      listAsked.resolve()
+      await answerList.promise
+      await route.continue()
+    })
+    page.on("dialog", (dialog) => void dialog.accept())
+
+    await getPw(page, "song-delete").click()
+    await listAsked.promise
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs$`))
+    await expect(getPw(page, "song-row").filter({ hasText: "Everlong" })).toHaveCount(0)
+    answerList.resolve()
+    await expect(getPw(page, "song-row")).toHaveText([/Apple/])
+    // Back steps to the list the song was opened from, not to the deleted song.
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`/band/${bandId}/songs$`))
+    await expect(getPw(page, "song-row")).toHaveText([/Apple/])
+    expect(reads).toEqual([])
+  })
+
   test("a sort is applied when asked: an edited row keeps its place until the next sort", async ({ page, testing }) => {
     await testing.login()
     const bandId = await createBand(page, testSlug("songs-stable"))
