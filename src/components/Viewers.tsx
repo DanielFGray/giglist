@@ -27,7 +27,7 @@ export function Viewers({
   const others = viewers.filter((v) => v.client !== me)
   if (others.length === 0) return null
   return (
-    <ul data-pwid="viewers" className={`flex flex-wrap items-center gap-2 text-xs ${className}`}>
+    <ul data-pwid="viewers" className={`flex flex-wrap items-center gap-2 text-xs wrap-anywhere ${className}`}>
       {others.map((v) => {
         const label = v.mode === "performing" && v.at !== null ? `${v.username} · song ${v.at}` : v.username
         const followable = onFollow && v.mode === "performing" && v.at !== null
@@ -51,7 +51,7 @@ export function Viewers({
                 {following === v.client ? `Following ${label}` : `Follow ${label}`}
               </ToggleButton>
             ) : (
-              <span className={cx(pill, "text-zinc-400")}>{label}</span>
+              <span className={cx(pill, "inline-block text-zinc-400")}>{label}</span>
             )}
           </li>
         )
