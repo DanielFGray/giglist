@@ -214,10 +214,6 @@ test.describe("songs", () => {
     const bandId = await createBand(page, testSlug("songs-delete-editor"))
     const songId = await createSong(page, bandId, { title: "Everlong", artist: "Foo Fighters", tempo_bpm: 158 })
 
-    // At the default 720px height the sticky edit bar covers the danger zone's
-    // Delete at every scroll position, so a mouse cannot reach it; the window
-    // this test uses is tall enough to clear the bar.
-    await page.setViewportSize({ width: 1280, height: 1000 })
     await page.goto(`/band/${bandId}/songs/${songId}?edit=true`)
     await expect(getPw(page, "song-delete")).toBeVisible({ timeout: 10000 })
 
