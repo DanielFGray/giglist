@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { Context, Effect, Layer, Schema as S, Struct } from "effect"
 import { sql } from "kysely"
 import { visitorDb } from "../db"
-import { IdRow } from "../rows"
+import { IdRow, ScoreFileRow } from "../rows"
 import { explains } from "gigbag.js/charts/changes"
 import { anchorText, parseDoc } from "gigbag.js/charts/doc"
 import { guessKey, importPasted } from "gigbag.js/charts/lyrics"
@@ -222,7 +222,7 @@ export class Charts extends Context.Service<Charts>()("giglist/charts", {
 
     const scoreFile = Effect.fn("Charts.scoreFile")(function* (revisionId: string) {
       // RLS hides a file outside the caller's bands, so a miss is a 403.
-      const file = yield* visitorDb.maybe(S.Struct({ bytes: S.Uint8Array }), (k) =>
+      const file = yield* visitorDb.maybe(ScoreFileRow, (k) =>
         k.selectFrom("app_public.score_files").select("bytes").where("revision_id", "=", revisionId),
       )
       if (file._tag === "None") return yield* notMember()
