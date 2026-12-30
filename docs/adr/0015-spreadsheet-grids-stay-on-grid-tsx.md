@@ -16,10 +16,10 @@ With `keyboardNavigationBehavior="tab"`: cell arrows; read-only cells take focus
 
 ## Key handling that had to be stopped
 
-- With the default `keyboardNavigationBehavior="arrow"`, `useGridCell`'s capture-phase `onKeyDownCapture` takes ArrowLeft, ArrowRight, ArrowUp, ArrowDown and Home before the editor sees them. Focus moves to the neighbour cell and its blur saves the edit. An editor's `stopPropagation` runs too late. Setting the public `keyboardNavigationBehavior="tab"` prop removes that handler.
+- With the default `keyboardNavigationBehavior="arrow"`, `useGridCell`'s capture-phase `onKeyDownCapture` takes ArrowLeft, ArrowRight, ArrowUp and ArrowDown before the editor sees them. Focus moves to the neighbour cell and its blur saves the edit. An editor's `stopPropagation` runs too late. Setting the public `keyboardNavigationBehavior="tab"` prop removes that handler.
 - A capture-phase handler above the table takes type-to-edit, Enter, F2, Delete, Tab, Shift+Tab, Alt+ArrowUp/Down and Ctrl+Delete through `grid-keys.ts`.
 - Type-ahead: RAC `Table` 1.22.1 removes `disallowTypeAhead` before it calls `useTable`, so passing the prop has no effect; a letter on a read-only cell jumps to another row. The handler above the table swallows printable keys on read-only cells.
-- `Grid.tsx`'s `CellEditor` stops Enter, Tab and Escape itself.
+- `Grid.tsx`'s `CellEditor` stops every key at its input, so Home and End move the caret in both modes, and it handles Enter, Tab and Escape itself.
 
 ## Grid features with no RAC place
 
