@@ -24,6 +24,8 @@ const TestingApiGroupLive = HttpApiBuilder.group(TestingApi, "testing", (handler
         "clear",
         Effect.fnUntraced(function* () {
           yield* ownerDb.exec((k) => k.deleteFrom("app_public.bands").where("name", "like", "Test:%"))
+          // The Cyrillic spelling, for specs whose band name must have no a-z.
+          yield* ownerDb.exec((k) => k.deleteFrom("app_public.bands").where("name", "like", "Тест:%"))
           yield* ownerDb.exec((k) => k.deleteFrom("app_public.bands").where("slug", "like", "test-%"))
           yield* ownerDb.exec((k) => k.deleteFrom("app_public.users").where("username", "like", "test_%"))
           // createUser defaults to the `testuser` prefix, so clear it too.
