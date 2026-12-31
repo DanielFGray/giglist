@@ -34,6 +34,7 @@ test.describe("setlists", () => {
   })
 
   test("builds a setlist in the grid: pick songs by typing, override this list only, move and remove by keyboard", async ({ page, testing }) => {
+    test.slow() // The grid reload has exceeded the default timeout in a parallel run.
     await testing.login()
     const bandId = await createBand(page, testSlug("setlist"))
     await createSong(page, bandId, "Alpha", { artist: "The As", key: "G", tempo_bpm: 120, duration_seconds: 100 })
