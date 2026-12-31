@@ -32,6 +32,7 @@ The build writes the license text of every npm package in the client bundle to `
 
 ## Research
 
+- **Tesseract FAQ**: the chart reader runs `tesseract` with `OMP_THREAD_LIMIT=1`, per the FAQ's "Can I increase speed of OCR?" answer: one thread is the best solution for processing many images, one process per CPU core, and `OMP_THREAD_LIMIT=1` disables multithreading (`src/server/services/chartReader.ts`). <https://github.com/tesseract-ocr/tesseract/wiki/FAQ#can-i-increase-speed-of-ocr>
 - **OWASP Bot Management and Anti-Automation Cheat Sheet**: the feedback form's spam trap follows the cheat sheet's hidden-field honeypot — a plainly named field (`website`) that sits off the page, is never tabbed to, and is refused server-side when filled (`src/api/feedback.ts`, `src/components/FeedbackDialog.tsx`). <https://cheatsheetseries.owasp.org/cheatsheets/Bot_Management_and_Anti-Automation_Cheat_Sheet.html>
 
 ## Libraries with conditions beyond MIT
@@ -40,7 +41,7 @@ The build writes the license text of every npm package in the client bundle to `
 - **alphaTab**: draws and plays scores and phrases. MPL-2.0. <https://alphatab.net>
 - **diff-match-patch**: reaches GigList through the kit's `gigbag.js/charts/marks`, which maps a player's marks through later chart revisions (`follow.ts` in the kit). Apache-2.0. <https://github.com/JackuB/diff-match-patch>
 - **markdown-it**: renders a band's Markdown description to HTML (`src/components/description.ts`). MIT License. <https://github.com/markdown-it/markdown-it>
-- **htmlparser2**: tokenises a filled-in band theme so the band's own scripts and frames can be stripped before the page is shown (`src/components/theme-sanitize.ts`). MIT License. <https://github.com/fb55/htmlparser2>
+- **DOMPurify**: sanitizes a filled-in band or user theme document with the browser's own HTML5 parser so scripts, handlers, unsafe URLs, and unknown frames are stripped before the page is shown (`src/components/theme-sanitize.ts`). Dual-licensed MPL-2.0 or Apache-2.0. <https://github.com/cure53/DOMPurify>
 
 Every other runtime dependency in `package.json` uses the MIT or MIT-0 license.
 

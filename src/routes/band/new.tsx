@@ -16,6 +16,15 @@ const slugify = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
+    .slice(0, 64)
+    .replace(/-+$/, "")
+
+/**
+ * The slug for a name that leaves `slugify` nothing, such as one in another script.
+ * Not `crypto.randomUUID`, which is missing outside secure contexts.
+ */
+const randomSlug = () =>
+  `band-${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(16).padStart(8, "0")}`
 
 function NewBand() {
   const router = useRouter()
@@ -27,8 +36,13 @@ function NewBand() {
       setServerError(null)
 
       const name = value.name.trim()
+      if (!name) {
+        setServerError("Enter a band name.")
+        return
+      }
+      const slug = slugify(name) || randomSlug()
       try {
-        const band = await bands.create({ slug: slugify(name), name })
+        const band = await bands.create({ slug, name })
         await router.invalidate()
         await router.navigate({ to: "/band/$bandId", params: { bandId: band.id } })
       } catch (e) {

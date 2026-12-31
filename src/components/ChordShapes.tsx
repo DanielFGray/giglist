@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react"
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react"
 import { Dialog } from "react-aria-components"
 import { degrees } from "gigbag.js/charts/degrees"
 import { numeral } from "gigbag.js/charts/numeral"
@@ -8,7 +8,7 @@ import { writeFrets } from "gigbag.js/charts/fretting"
 import { ChordDiagram } from "./ChordDiagram"
 import { ChordStaffBlock } from "./ChordStaff"
 import { ChordPianoBlock } from "./PianoDiagram"
-import { playChord, preloadChordPlayer } from "~/audio/chord"
+import { playChord } from "~/audio/chord"
 import { Popover } from "./ui/Popover"
 
 /** Which chords of a chart show a diagram when tapped: guitar, staff, piano, or none. */
@@ -59,9 +59,6 @@ export function ChordShapes({
   }, [name, diagrams])
   const chordNumeral = numeral(name, shownKey)
   const label = `${name} on ${diagrams === "off" ? "guitar" : diagrams}`
-  useEffect(() => {
-    preloadChordPlayer()
-  }, [])
 
   // React Aria's non-modal popover closes on scroll because it positions itself;
   // this panel follows its chord through CSS anchor positioning instead. Ignore

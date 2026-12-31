@@ -79,4 +79,23 @@ test.describe("bands", () => {
     // The message comes from the slug's unique constraint, so it proves the server reads the Postgres error.
     await expect(getPw(page, "new-band-error")).toHaveText("A band with that slug already exists", { timeout: 5000 })
   })
+
+  test("a name with no a-z or 0-9 gets a random public page address", async ({ page, testing }) => {
+    await testing.login()
+    // "Тест:" is Cyrillic, so it adds nothing to the address; test cleanup finds the band by it.
+    const name = "Тест: Мир"
+
+    // Twice with one name: each band needs an address of its own.
+    for (let n = 0; n < 2; n++) {
+      await page.goto("/band/new")
+      await getPw(page, "new-band-name").fill(name)
+      await getPw(page, "new-band-submit").click()
+      await expect(getPw(page, "band-page")).toBeVisible({ timeout: 5000 })
+    }
+
+    await page.getByRole("switch", { name: "Enable public profile" }).press("Space")
+    await getPw(page, "band-public-profile-link").click()
+    await expect(page).toHaveURL(/\/b\/band-[0-9a-f]{8}$/)
+    await expect(page.frameLocator('[data-pwid="public-band-page"]').locator("h1")).toHaveText(name)
+  })
 })

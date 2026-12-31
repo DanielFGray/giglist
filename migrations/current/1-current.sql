@@ -144,3 +144,28 @@ create policy update_same_song on app_public.chart_alignments
 grant select on app_public.chart_alignments to :DATABASE_VISITOR;
 grant insert (revision_id, score_revision_id, lines), update (score_revision_id, lines)
   on app_public.chart_alignments to :DATABASE_VISITOR;
+
+/*
+ * A band's slug is its page's path, /b/<slug>: 1 to 64 characters, starting
+ * with a letter or digit, then letters, digits, _ and -. A dot there reads as
+ * a file name (src/server/pages.ts), so a full page load answers 404. An API
+ * caller could store any slug, so rewrite the ones outside the rule before the
+ * constraint. slug is citext, so the pattern matches either case.
+ * src/api/bands.ts BandSlug is the same rule.
+ */
+update app_public.bands
+set slug = left(regexp_replace(regexp_replace(slug::text, '[^a-zA-Z0-9_-]+', '-', 'g'), '^[_-]+', ''), 64)
+where not (length(slug) between 1 and 64 and slug ~ '^[a-z0-9][a-z0-9_-]*$');
+update app_public.bands set slug = 'band-' || left(id::text, 8) where slug = '';
+alter table app_public.bands drop constraint if exists bands_slug_check;
+alter table app_public.bands add constraint bands_slug_check
+  check (length(slug) between 1 and 64 and slug ~ '^[a-z0-9][a-z0-9_-]*$');
+
+-- A band name is not empty after trimming. src/api/bands.ts BandName is the same rule.
+alter table app_public.bands drop constraint if exists bands_name_check;
+alter table app_public.bands add constraint bands_name_check check (length(btrim(name)) >= 1);
+
+-- Prevent concurrent edits from forking a chart's revision chain.
+create unique index if not exists idx_chart_revisions_parent_unique
+  on app_public.chart_revisions (parent_id)
+  where parent_id is not null;

@@ -11,6 +11,7 @@ import { confirmAndRemoveSong } from "~/components/remove-song"
 import { keepOrder } from "~/components/grid-keys"
 import { matchKeys } from "~/components/key-options"
 import { button } from "~/components/ui/button"
+import { SearchFlag } from "~/search-params"
 import { MUSICAL_KEYS } from "gigbag.js/charts/key"
 
 const SortKey = S.Literals(["added", "title", "artist", "key", "tempo"])
@@ -25,7 +26,7 @@ const SongSearch = S.Struct({
   q: S.optional(S.String),
   sort: S.optional(SortKey),
   /** The spreadsheet, for editing the catalog; absent is the reading list. */
-  edit: S.optional(S.Literal(true)),
+  edit: S.optional(SearchFlag),
 })
 
 type SongSearchParams = (typeof SongSearch)["Type"]

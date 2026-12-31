@@ -99,4 +99,13 @@ test.describe("account settings", () => {
       getPw(page, `settings-email-${body.user_email_id}`).getByText("Primary"),
     ).toBeVisible({ timeout: 5000 })
   })
+
+  // Tokens are 14 hex characters, so some are all digits or read as an exponent.
+  for (const token of ["12345678901234", "12e45678901234"]) {
+    test(`sends the emailed token ${token} to the server as written`, async ({ page }) => {
+      const sent = page.waitForRequest("**/api/auth/emails/verify", { timeout: 5000 })
+      await page.goto(`/verify-email?id=${crypto.randomUUID()}&token=${token}`)
+      expect((await sent).postDataJSON()).toMatchObject({ token })
+    })
+  }
 })

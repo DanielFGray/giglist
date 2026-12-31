@@ -38,6 +38,7 @@
   "include": [
     "src",
     "scripts",
+    "seeds",
     "worker",
     "tests"
   ]

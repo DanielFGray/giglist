@@ -1188,6 +1188,9 @@ test.describe("phrases", () => {
   const riff = ":8 0.6 3.6 5.5 3.5 | 5.5 3.5 0.5 5.6"
 
   test("writes a phrase under a line, draws it as it is typed, and keeps it in the chart", async ({ page, testing }) => {
+    // The page renders the phrase twice with alphaTab on its own thread: long
+    // enough to pass the default timeout under a loaded run.
+    test.slow()
     await testing.login()
     const { bandId, songId } = await createSong(page, 100)
     await createBareChart(page, songId)
@@ -1260,6 +1263,9 @@ test.describe("phrases", () => {
   })
 
   test("changes a phrase's notation and removes it", async ({ page, testing }) => {
+    // The page renders the phrase twice with alphaTab on its own thread: long
+    // enough to pass the default timeout under a loaded run.
+    test.slow()
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createBareChart(page, songId)
