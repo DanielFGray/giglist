@@ -212,6 +212,7 @@ test.describe("lyrics charts", () => {
   })
 
   test("with nothing changed, the edit bar offers Done, which returns to the chart", async ({ page, testing }) => {
+    test.slow() // The song page load has exceeded the default timeout in a parallel run.
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createChart(page.request, songId)
@@ -229,6 +230,7 @@ test.describe("lyrics charts", () => {
   })
 
   test("keeps each chart's unsaved edits while another chart is edited, and saves them all at once", async ({ page, testing }) => {
+    test.slow() // The song page load has exceeded the default timeout in a parallel run.
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createChart(page.request, songId)
