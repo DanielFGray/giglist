@@ -6,6 +6,7 @@
 set -euo pipefail
 
 bun install --frozen-lockfile
+bunx playwright install chromium
 bun scripts/generateRouteTree.ts
 
 bun run env:init

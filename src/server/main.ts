@@ -2,10 +2,11 @@
 // Imported for its side effect: scripts/devRestart.ts rewrites this module so
 // `bun --watch` restarts the process after a schema rebuild.
 import "./devRestart"
-import { Config, Effect, Layer } from "effect";
+import { Cause, Config, Effect, Layer } from "effect";
 import { BunRedis, BunRuntime } from "@effect/platform-bun";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import { ServerLive } from "./runtime";
+import { nodeEnv } from "./config";
 import { storeTimeout } from "./services/rateLimiter";
 
 /**
@@ -43,4 +44,33 @@ const MainLive = ServerLive.pipe(
   }))),
 );
 
-BunRuntime.runMain(Layer.launch(MainLive));
+/**
+ * A failed boot parks the process in development: runMain would otherwise
+ * exit on the failure, which ends `bun --watch` with it, and one out-of-step
+ * edit — a contract group added to `src/api/contracts.ts` before its handler
+ * is provided — left the API down until someone reran `bun run dev`, with the
+ * rest of the stack up answering 502 from the Vite proxy. Parked, the watcher
+ * stays watching, and the save that fixes the error restarts the process on
+ * its own. The launch scope has already closed when the cause arrives, so the
+ * port and the other partially-built resources are released while parked.
+ * The policy is nodemon's for a crashed dev process, which waits for the next
+ * file change instead of exiting, with `bun --watch` as the watcher.
+ */
+const parkUntilNextSave = (cause: Cause.Cause<unknown>): Effect.Effect<never> =>
+  Effect.logError(
+    "The API failed to start; fix the error and save a watched file, and bun --watch restarts the process",
+    Cause.pretty(cause),
+  ).pipe(Effect.andThen(Effect.never));
+
+BunRuntime.runMain(
+  Layer.launch(MainLive).pipe(
+    Effect.catchCause((cause) =>
+      Effect.gen(function* () {
+        // Production runs without a watcher, so a failed boot there exits
+        // for the platform's process supervisor to restart.
+        if ((yield* nodeEnv) === "production") return yield* Effect.failCause(cause)
+        return yield* parkUntilNextSave(cause)
+      }),
+    ),
+  ),
+);

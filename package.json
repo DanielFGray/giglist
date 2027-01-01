@@ -19,7 +19,7 @@
     "db:up": "ops dev db up",
     "db:watch": "bun --env-file=.env -b graphile-migrate watch",
     "predev": "bun install --frozen-lockfile && run-s -s db:ensure",
-    "dev": "run-p -s dev:client dev:server db:watch",
+    "dev": "run-p --continue-on-error --print-label --silent dev:client dev:server db:watch",
     "dev:client": "bun --env-file=.env -b vite",
     "dev:server": "bun --watch src/server/main.ts",
     "env:init": "bun scripts/generateEnvFile.ts",
