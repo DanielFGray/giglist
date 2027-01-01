@@ -26,6 +26,17 @@ const TOOL_TIMEOUT = "60 seconds";
 const MAX_CONCURRENT_READS = 2;
 
 /**
+ * Tesseract by default works with four OpenMP threads, and a thread that has
+ * no work busy-waits for the others. On a busy machine those four threads of
+ * each read fight for the processor and a page takes many times longer than
+ * its own work (Tesseract FAQ: a single thread is best for processing many
+ * images, and `OMP_THREAD_LIMIT=1` disables multithreading — set the
+ * environment variable of that name).
+ * <https://github.com/tesseract-ocr/tesseract/wiki/FAQ#can-i-increase-speed-of-ocr>
+ */
+const TESSERACT_ENV = { OMP_THREAD_LIMIT: "1" };
+
+/**
  * Reads the chords and lyrics of an uploaded PDF or image, as the chords over
  * lyrics text a player would paste. Nothing is stored: the player corrects the
  * text before it becomes a chart.
@@ -44,8 +55,10 @@ export class ChartReader extends Context.Service<ChartReader>()("giglist/chartRe
 
     /** The standard output of a program; a non-zero exit means it could not read the file. */
     const output = Effect.fnUntraced(
-      function* (command: string, args: ReadonlyArray<string>) {
-        const handle = yield* spawner.spawn(ChildProcess.make(command, args, { stderr: "ignore" }));
+      function* (command: string, args: ReadonlyArray<string>, options?: ChildProcess.CommandOptions) {
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(command, args, { stderr: "ignore", ...options }),
+        );
         const [text, exitCode] = yield* Effect.all(
           [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
           { concurrency: "unbounded" },
@@ -64,9 +77,10 @@ export class ChartReader extends Context.Service<ChartReader>()("giglist/chartRe
     );
 
     const ocr = (image: string) =>
-      output("tesseract", [image, "-", "--psm", "6", "tsv"]).pipe(
-        Effect.map((tsv) => textFromWords(wordsFromTesseract(tsv))),
-      );
+      output("tesseract", [image, "-", "--psm", "6", "tsv"], {
+        env: TESSERACT_ENV,
+        extendEnv: true,
+      }).pipe(Effect.map((tsv) => textFromWords(wordsFromTesseract(tsv))));
 
     const readPdf = Effect.fnUntraced(function* (dir: string, file: string) {
       const layer = wordsFromPdf(
@@ -97,7 +111,7 @@ export class ChartReader extends Context.Service<ChartReader>()("giglist/chartRe
       const format = scanFormat(bytes);
       if (format === null)
         return yield* new ChartFileRejected({ message: "That is not a PDF or an image" });
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "setlist-scan-" }).pipe(Effect.orDie);
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "giglist-scan-" }).pipe(Effect.orDie);
       const file = path.join(dir, format === "pdf" ? "upload.pdf" : "upload");
       yield* fs.writeFile(file, bytes).pipe(Effect.orDie);
       const text = format === "pdf" ? yield* readPdf(dir, file) : yield* ocr(file);

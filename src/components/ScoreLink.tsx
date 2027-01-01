@@ -26,6 +26,8 @@ export function outlineOf(score: model.Score): ScoreOutline {
  */
 export function ScoreLink({ reading, revisionId }: { reading: ScoreLinkReading; revisionId: string | undefined }) {
   const [drawn, setDrawn] = useState<{ score: model.Score; track: number; span: BarSpan } | null>(null)
+  // The score whose bars are on the page: alphaTab draws after the score is read.
+  const [rendered, setRendered] = useState<model.Score | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
 
   useEffect(() => {
@@ -57,28 +59,27 @@ export function ScoreLink({ reading, revisionId }: { reading: ScoreLinkReading; 
     }
   }, [reading, revisionId])
 
-  const status = problem !== null ? "problem" : drawn ? "ready" : "loading"
+  const status = problem !== null ? "problem" : drawn && rendered === drawn.score ? "ready" : "loading"
   return (
-    <div data-pwid="score-link" data-status={status} className="space-y-1">
+    // Space is reserved while the bars load and draw, so the chart below does not collapse and jump.
+    <div data-pwid="score-link" data-status={status} className={status === "loading" ? "min-h-40 space-y-1" : "space-y-1"}>
       {problem !== null && (
         <div data-pwid="score-link-problem" role="alert" className="text-sm text-red-400">
           {problem}
         </div>
       )}
-      {drawn ? (
+      {drawn && (
         <ScoreView
           score={drawn.score}
           track={drawn.track}
           range={drawn.span}
           pwid="score-link"
+          onRendered={() => setRendered(drawn.score)}
           onError={(message) => {
             setProblem(`The score cannot be drawn: ${message}`)
             setDrawn(null)
           }}
         />
-      ) : (
-        // Reserved while the score loads, so the chart below does not move when the bars arrive.
-        status === "loading" && <div className="min-h-40" />
       )}
     </div>
   )

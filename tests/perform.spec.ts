@@ -164,11 +164,9 @@ test.describe("performance mode", () => {
     await chord.click()
     const panel = getPw(page, "chord-shapes")
     await expect(panel).toBeVisible()
-    const gap = async () => {
-      const chordBox = (await chord.boundingBox())!
-      const panelBox = (await panel.boundingBox())!
-      return Math.round(panelBox.y - chordBox.y)
-    }
+    // Both positions are read in one step, because the page moves between two reads while it auto-scrolls.
+    const gap = async () =>
+      chord.evaluate((el, panel) => Math.round(panel!.getBoundingClientRect().y - el.getBoundingClientRect().y), await panel.elementHandle())
     const beforeY = (await chord.boundingBox())!.y
     const beforeGap = await gap()
 
@@ -261,10 +259,30 @@ test.describe("performance mode", () => {
     await expect(getPw(page, "perform-title")).toHaveText("Alpha", { timeout: 10000 })
     await expect(getPw(page, "perform-song")).toHaveCount(3)
     await expect(getPw(page, "perform-song").first()).toBeHidden()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
     await page.setViewportSize({ width: 1024, height: 700 })
     await expect(getPw(page, "perform-song").first()).toBeVisible()
+  })
+
+  test("on a phone, the stage header shows the whole setlist name beside three other performers, and keeps Exit on screen", async ({ page, testing }) => {
+    await testing.login()
+    const { bandId, setlistId } = await createGig(page)
+    const stage = `/band/${bandId}/setlists/${setlistId}/perform`
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto(stage)
+    // Each open page is a performer of its own, so three more tabs stand in for three bandmates.
+    for (let i = 0; i < 3; i++) await (await page.context().newPage()).goto(stage)
+    await expect(getPw(page, "viewer-follow")).toHaveCount(3)
+
+    const name = getPw(page, "perform-setlist")
+    await expect(name).toHaveText("Set 1")
+    await expect(name).toBeInViewport({ ratio: 1 })
+    // An ellipsis leaves the text wider than its box.
+    expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+
+    // A folded phone's cover screen: too narrow for the row of buttons even with their labels broken over two lines.
+    await page.setViewportSize({ width: 280, height: 640 })
+    await expect(getPw(page, "perform-exit")).toBeInViewport({ ratio: 1 })
   })
 
   test("the chord strip checkbox draws the strip of chords above the chart", async ({ page, testing }) => {

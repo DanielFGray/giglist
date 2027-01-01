@@ -158,6 +158,29 @@ export const openTool = async (page: Page, tool: "move" | "ink" | "text" | "stam
   await getPw(page, `tool-${tool}`).click()
 }
 
+/**
+ * Presses `from` and drags by touch to the centre of `to` in ten steps,
+ * through the browser's input pipeline, which applies touch-action as a phone
+ * does. The finger is still down when it returns; call `release` to drop.
+ */
+export const touchDrag = async (page: Page, from: Locator, to: Locator) => {
+  const handle = await from.boundingBox()
+  const target = await to.boundingBox()
+  const x = handle!.x + handle!.width / 2
+  const fromY = handle!.y + handle!.height / 2
+  const toY = target!.y + target!.height / 2
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: fromY }] })
+  for (let step = 1; step <= 10; step++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: fromY + ((toY - fromY) * step) / 10 }] })
+  }
+  return {
+    release: async () => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    },
+  }
+}
+
 export { expect, getPw, loginViaUi }
 
 /** Opens the handle menu of the editor line `line` (an `editor-line` locator) and chooses `action`. */

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import sendVerification from "./user_emails__send_verification.mjs"
+import sendVerification from "./tasks/user_emails__send_verification.mjs"
 
 describe("user_emails__send_verification", () => {
   test("emails a link to the verify-email page with the id and token", async () => {

@@ -30,9 +30,9 @@ const heavyScore = () => {
 }
 /** Queues the draft job and runs it with the service it runs with in the server. */
 const runDraftJob = Effect.gen(function* () {
-  const context = yield* Effect.context()
+  const context = yield* Effect.context<OwnerPool>()
   const drafter = yield* ScoreDrafter
-  const task = effectTask(context)(S.Unknown, draftChartsFromScores(drafter, yield* OwnerPool))
+  const task = effectTask(context)(S.Unknown, draftChartsFromScores(drafter))
   yield* Effect.promise(async () => {
     const connectionString = process.env.DATABASE_URL
     await quickAddJob({ connectionString }, "charts__draft_from_scores", {})
@@ -187,6 +187,30 @@ describe("charts and scores over HTTP", () => {
       expect((yield* lyricsCharts).map((c) => c.revision_id)).toEqual([backfilled!.revision_id])
     }).pipe(Effect.provide(TestHttpClientLive)))
 
+  it.effect("the worker passes over a score that is deleted while it reads another", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`gone_member_${runId}`)
+      const band = yield* createBand(member, `gone-${runId}`)
+      // The job takes songs in id order, so the score to delete is on the later one.
+      const songs = yield* Effect.all([createSong(member, band.id), createSong(member, band.id)])
+      const [earlier, later] = songs.map((song) => song.id).sort()
+      const listCharts = (songId: string) =>
+        member.get(`${baseUrl}/charts/song/${songId}`).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(S.Array(Chart))))
+      for (const id of [earlier!, later!]) {
+        yield* postBytes(member, `/scores?song_id=${id}&name=Tab&file_name=sections.gp`, chordsOnly)
+        const generated = (yield* listCharts(id)).find((c) => c.kind === "lyrics")!
+        yield* sendJson(member, "DELETE", `/charts/${generated.id}`, {})
+      }
+      const [doomed] = yield* listCharts(later!)
+
+      const deletesAsItReads = {
+        draft: () => sendJson(member, "DELETE", `/charts/${doomed!.id}`, {}).pipe(Effect.orDie, Effect.as(null)),
+        timeline: () => Effect.succeed(null),
+      }
+      yield* draftChartsFromScores(deletesAsItReads)()
+      expect(yield* listCharts(later!)).toEqual([])
+    }).pipe(Effect.provide([TestHttpClientLive, OwnerPool.layer])))
+
   // Live clock: the job runs in this test's context, and its time limit must fire.
   it.live("a score that costs too much to read is stored without a draft, and the server keeps answering", () =>
     Effect.gen(function* () {
@@ -267,6 +291,28 @@ describe("charts and scores over HTTP", () => {
       expect((yield* sendJson(member, "DELETE", `/charts/${chart.id}`, {})).status).toBe(204)
       const after = yield* member.get(`${baseUrl}/charts/song/${song.id}`).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(S.Array(Chart))))
       expect(after).toEqual([])
+    }).pipe(Effect.provide(TestHttpClientLive)))
+
+  it.effect("of simultaneous saves on one revision, one succeeds and the rest are refused", () =>
+    Effect.gen(function* () {
+      const member = yield* signedIn(`chart_race_${runId}`)
+      const band = yield* createBand(member, `charts-race-${runId}`)
+      const song = yield* createSong(member, band.id)
+      const chart = yield* postJson(member, "/charts", { song_id: song.id, name: "Lyrics", written_key: "G", pasted }).pipe(Effect.flatMap(decodeChart))
+
+      // The pool opens connections on demand. Without eight open ones the saves would
+      // queue behind the first and never overlap.
+      yield* Effect.all(
+        Array.from({ length: 8 }, () => member.get(`${baseUrl}/charts/song/${song.id}`)),
+        { concurrency: "unbounded" },
+      )
+
+      const saves = yield* Effect.all(
+        Array.from({ length: 8 }, (_, i) =>
+          postJson(member, `/charts/${chart.id}/revisions`, { parent_id: chart.revision_id, source: `[G]Save ${i}`, changes: null })),
+        { concurrency: "unbounded" },
+      )
+      expect(saves.map((r) => r.status).sort()).toEqual([201, ...Array<number>(7).fill(409)])
     }).pipe(Effect.provide(TestHttpClientLive)))
 
   it.effect("a member uploads a score and reads its bytes back", () =>

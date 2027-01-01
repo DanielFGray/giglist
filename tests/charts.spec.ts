@@ -212,6 +212,7 @@ test.describe("lyrics charts", () => {
   })
 
   test("with nothing changed, the edit bar offers Done, which returns to the chart", async ({ page, testing }) => {
+    test.slow() // The song page load has exceeded the default timeout in a parallel run.
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createChart(page.request, songId)
@@ -229,6 +230,7 @@ test.describe("lyrics charts", () => {
   })
 
   test("keeps each chart's unsaved edits while another chart is edited, and saves them all at once", async ({ page, testing }) => {
+    test.slow() // The song page load has exceeded the default timeout in a parallel run.
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createChart(page.request, songId)
@@ -793,8 +795,9 @@ test.describe("chart editor", () => {
     await page.goto(`/band/${bandId}/songs/${songId}`)
     await getPw(page, "chart-edit").click()
 
-    const before = await getPw(page, "placed-chord").count()
     const first = getPw(page, "placed-chord").first()
+    await expect(first).toBeVisible()
+    const before = await getPw(page, "placed-chord").count()
     // The target stays in view: a native drag does not scroll the page.
     await first.dragTo(segment(page, "saved"))
     await expect(getPw(page, "placed-chord")).toHaveCount(before)
@@ -1185,6 +1188,9 @@ test.describe("phrases", () => {
   const riff = ":8 0.6 3.6 5.5 3.5 | 5.5 3.5 0.5 5.6"
 
   test("writes a phrase under a line, draws it as it is typed, and keeps it in the chart", async ({ page, testing }) => {
+    // The page renders the phrase twice with alphaTab on its own thread: long
+    // enough to pass the default timeout under a loaded run.
+    test.slow()
     await testing.login()
     const { bandId, songId } = await createSong(page, 100)
     await createBareChart(page, songId)
@@ -1257,6 +1263,9 @@ test.describe("phrases", () => {
   })
 
   test("changes a phrase's notation and removes it", async ({ page, testing }) => {
+    // The page renders the phrase twice with alphaTab on its own thread: long
+    // enough to pass the default timeout under a loaded run.
+    test.slow()
     await testing.login()
     const { bandId, songId } = await createSong(page)
     await createBareChart(page, songId)

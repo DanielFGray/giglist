@@ -1,9 +1,11 @@
 import { Context, Effect, Layer, Schema as S, Semaphore, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as BunServices from "@effect/platform-bun/BunServices"
-import type { OwnerPool } from "@danielfgray/stompbox/visitor"
+import { sql } from "kysely"
 import { MAX_SCORE_BYTES, scoreFormat } from "gigbag.js/charts/score-file"
 import { musicalKey } from "../../api/songs"
+import { ownerDb } from "../db"
+import { IdRow, ScoreFileRow } from "../rows"
 
 /** A score still being read after this gets no draft. An ordinary file takes well under a second. */
 const DRAFT_TIMEOUT = "5 seconds"
@@ -85,20 +87,42 @@ export class ScoreDrafter extends Context.Service<ScoreDrafter>()("giglist/draft
  * lyrics chart a draft chart, from its newest score. Safe to run again: a song
  * with a lyrics chart is not selected. A file that gives no draft is passed over.
  */
-export const draftChartsFromScores = (drafter: ScoreDrafter["Service"], sql: OwnerPool["Service"]) => () =>
+export const draftChartsFromScores = (drafter: ScoreDrafter["Service"]) => () =>
   Effect.gen(function* () {
-    const scores = yield* sql<{ id: string }>`
-      select distinct on (c.song_id) r.id
-      from app_public.charts c join app_public.chart_revisions r on r.chart_id = c.id
-      where c.kind = 'score'
-        and not exists (select 1 from app_public.charts l where l.song_id = c.song_id and l.kind = 'lyrics')
-      order by c.song_id, r.created_at desc, r.id`
+    const scores = yield* ownerDb.all(IdRow, (k) =>
+      k
+        .selectFrom("app_public.charts as c")
+        .innerJoin("app_public.chart_revisions as r", "r.chart_id", "c.id")
+        .distinctOn("c.song_id")
+        .select("r.id")
+        .where("c.kind", "=", "score")
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom("app_public.charts as l")
+                .select("l.id")
+                .whereRef("l.song_id", "=", "c.song_id")
+                .where("l.kind", "=", "lyrics"),
+            ),
+          ),
+        )
+        .orderBy("c.song_id")
+        .orderBy("r.created_at", "desc")
+        .orderBy("r.id"),
+    )
     for (const { id } of scores) {
       // One file in memory at a time.
-      const [file] = yield* sql<{ bytes: Uint8Array }>`select bytes from app_public.score_files where revision_id = ${id}`
-      const draft = yield* drafter.draft(file!.bytes).pipe(Effect.annotateLogs({ scoreRevision: id }))
+      const file = yield* ownerDb.maybe(ScoreFileRow, (k) =>
+        k.selectFrom("app_public.score_files").select("bytes").where("revision_id", "=", id),
+      )
+      // A member deleted the score after the job listed it.
+      if (file._tag === "None") continue
+      const draft = yield* drafter.draft(file.value.bytes).pipe(Effect.annotateLogs({ scoreRevision: id }))
       if (draft === null) continue
-      yield* sql`select app_public.write_draft_chart(${id}, ${draft.source}, ${draft.writtenKey})`
+      yield* ownerDb.exec((k) =>
+        k.selectNoFrom(sql`app_public.write_draft_chart(${id}, ${draft.source}, ${draft.writtenKey})`.as("written")),
+      )
     }
     yield* Effect.logInfo(`charts__draft_from_scores: looked at ${scores.length} scored songs without a chart`)
   })

@@ -4,7 +4,7 @@ import { Path } from "effect/Path"
 import { getTasks } from "graphile-worker"
 import { EmailDelivery, Mailer } from "@danielfgray/stompbox/mail"
 import { effectTask, promiseTask, runWorker, WorkerError } from "@danielfgray/stompbox/worker"
-import { OwnerPool } from "@danielfgray/stompbox/visitor"
+import type { OwnerPool } from "@danielfgray/stompbox/visitor"
 import { draftChartsFromScores, ScoreDrafter } from "../src/server/services/draftChart"
 import { projectName } from "../package.json"
 import { emailKinds, QueuedEmail } from "./email/kinds"
@@ -63,8 +63,7 @@ const start = Effect.fnUntraced(function* (running: Ref.Ref<Effect.Effect<boolea
   const connection = yield* Config.Redacted("DATABASE_URL")
   const delivery = yield* EmailDelivery
   const drafter = yield* ScoreDrafter
-  const owner = yield* OwnerPool
-  const context = yield* Effect.context()
+  const context = yield* Effect.context<OwnerPool>()
   const path = yield* Path
   const workerDir = yield* path.fromFileUrl(new URL(".", import.meta.url))
   const loadedTasks = yield* Effect.acquireRelease(
@@ -80,7 +79,7 @@ const start = Effect.fnUntraced(function* (running: Ref.Ref<Effect.Effect<boolea
       (task) => promiseTask(context)(task),
     ),
     send_email: effectTask(context)(QueuedEmail, (job) => delivery.send(job)),
-    charts__draft_from_scores: effectTask(context)(S.Unknown, draftChartsFromScores(drafter, owner)),
+    charts__draft_from_scores: effectTask(context)(S.Unknown, draftChartsFromScores(drafter)),
   }
   const runner = yield* runWorker({
     connectionString: connection,

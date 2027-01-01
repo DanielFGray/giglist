@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
-import sendDeleteAccountEmail from "./user__send_delete_account_email.mjs"
-import forgotPassword from "./user__forgot_password.mjs"
+import sendDeleteAccountEmail from "./tasks/user__send_delete_account_email.mjs"
+import forgotPassword from "./tasks/user__forgot_password.mjs"
 
 /** Runs a task with VITE_ROOT_URL set and returns the jobs it queued. */
 const queued = async (task, payload, helpers = {}) => {

@@ -6,7 +6,7 @@ import { acceptFeedback, recordFeedback } from "./feedback"
 /**
  * What one submission logs, as the OtlpLogger turns it into OTLP attributes.
  * The message is both the body and an attribute. The annotations carry the
- * fields and `feedback` marker. The logger reads annotations when it writes
+ * fields and the `event` marker. The logger reads annotations when it writes
  * each record. The fiber context ends with the run.
  */
 const annotationsOf = <E>(effect: Effect.Effect<void, E>) =>
@@ -38,7 +38,7 @@ describe("acceptFeedback", () => {
 
       expect(records).toHaveLength(1)
       expect(records[0].annotations).toEqual({
-        feedback: true,
+        event: "feedback",
         message: validPayload.message,
         category: "bug",
         contact: "me@example.com",
@@ -49,18 +49,20 @@ describe("acceptFeedback", () => {
       expect(records[0].message).toEqual([validPayload.message])
     }))
 
-  it.effect("omits the optional fields when the writer sent none", () =>
+  it.effect("writes a left-out contact and a signed-out user as empty strings", () =>
     Effect.gen(function* () {
       const records = yield* annotationsOf(
         acceptFeedback({ ...validPayload, contact: undefined }, undefined).pipe(Effect.asVoid),
       )
 
       expect(records[0].annotations).toEqual({
-        feedback: true,
+        event: "feedback",
         message: validPayload.message,
         category: "bug",
+        contact: "",
         page_url: "https://giglist.example/band/1/setlists/2",
         app_version: "0.1.0",
+        user_id: "",
       })
     }))
 

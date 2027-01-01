@@ -164,8 +164,9 @@ export function PerformView({
       <Modal className="h-full w-full outline-none">
         <Dialog data-pwid="perform" aria-label={`Performance mode: ${title}`} className="flex h-full flex-col [--stick-top:0px] outline-none">
           <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-zinc-800 px-4 py-2">
-            <div className="flex min-w-0 items-center gap-3">
-              <span data-pwid="perform-setlist" className="truncate text-sm text-zinc-500">{title}</span>
+            {/* The viewers wrap below the name when both do not fit on one line, so the name is cut only when it is wider than the screen. */}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <span data-pwid="perform-setlist" className="max-w-full truncate text-sm text-zinc-500">{title}</span>
               <Viewers viewers={viewers} me={client} following={following} onFollow={setFollowing} />
             </div>
             <div className="flex flex-wrap items-center gap-2">

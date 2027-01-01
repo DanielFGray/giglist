@@ -1,57 +1,71 @@
 # Deploy GigList
 
-GigList runs on the homelab cluster that `~/build/server-ansible` manages, at
-<https://giglist.dfg.rocks>. Traefik is the public edge, and `cartridge.json` routes the whole
-host to the `giglist-api` Nomad job. That one process serves the API, `/healthz`, the graphile-worker
-runner, and the built browser app from `dist/` (`src/server/pages.ts`). Only `NODE_ENV=production`
-serves the app; development serves it from Vite.
+GigList runs on the cluster that the `roamancer` repository manages; its `ops` command releases
+it. The public URL is `VITE_ROOT_URL` in `cartridge.json`, written `<public-url>` below. Traefik
+is the public edge, and `cartridge.json` routes the whole public host to the `giglist-api` Nomad
+job. That one process serves the API, `/healthz`, the graphile-worker runner, and the built
+browser app from `dist/` (`src/server/pages.ts`). Only `NODE_ENV=production` serves the app;
+development serves it from Vite.
 
 Live setlist events stay in one API process's memory (`services/liveHub.ts`), so keep
 `giglist-api` at one instance.
 
 ## Release
 
-A push to `main` on `cynic` is the release. The image carries the API and the built pages,
-so one release ships both from one commit. From a clean checkout of `main` (a git
-worktree works; it needs this checkout's `.env` and an installed `node_modules`):
+A push of `main` to the release remote, the app's repository on the cluster, is the release.
+The image carries the API and the built pages, so one release ships both from one commit. If the
+[static route](#cutover-of-the-static-route-once) still exists, follow that section, which wraps
+this one.
+
+From a clean checkout of `main` (a git worktree works; it needs this checkout's `.env` and an
+installed `node_modules`):
 
 ```sh
-ops login            # once every 2 hours
+ops login            # asks for the login token; the login lasts 10 hours
 ops secret check     # fails when a secret the cartridge names is unset
 ops promote develop  # merges develop, commits the current migration, runs scripts/verify,
                      # builds the image and signs off the tree; prints the push command
-git push cynic main  # the push deploys the signed-off tree
 ```
+
+Then run the push command that `ops promote` printed. The control host deploys a signed-off
+`main` by itself, checking every minute, and needs a live `ops login` to do so.
+`ops reconcile giglist` deploys it at once and follows the job; it also retries a deploy that
+failed, which the timer does not.
 
 Then fast-forward `develop` to `main`, so the committed migration and the emptied
 `migrations/current` reach it: `git merge --ff-only main` on `develop`. The dev database
 already records the migration as committed.
+
+A signed-off push of `develop` to the release remote does not release. It deploys the staged
+copy, `giglist-staged`: the whole app on the tailnet, on a copy of the production databases.
+A release that includes the newest `develop` commit removes that copy until the next push.
 
 Configuration is in `cartridge.json`: plain values under `environment`, and database,
 Valkey and OpenBao secrets under `secrets`. Set a new OpenBao key with `ops secret set <key>`.
 
 ## Cutover of the static route (once)
 
-Before the release that routes the whole host, the host had a static route on atheist in
-`~/build/homelab-site/routes/sites.toml`: the `giglist-dfg-rocks` router and its
-`giglist-dfg-rocks-release` and `giglist-dfg-rocks-security` middlewares. Remove that route once,
-at the release.
+Before the release that routes the whole host, the public host had a static route on the edge
+host, in `routes/sites.toml` of the `homelab-site` repository: a router for that host and the two
+middlewares it names. Remove that route once, at the release.
 
 While both routes exist, Traefik holds two routers with the same rule, the host alone, and neither
 sets a priority, so which one answers a request is not defined: an `/api` request can reach the
 file server, and a page can come from the old release folder. Keep that time short:
 
-1. Delete the `giglist-dfg-rocks` router and its two middlewares from `routes/sites.toml`, and
-   commit `homelab-site`. Do not rebuild yet.
+1. Delete the router and its two middlewares from `routes/sites.toml`, and commit
+   `homelab-site`. Do not rebuild yet.
 2. Release (see above), and wait until the new `giglist-api` deployment is healthy.
-3. Run `ops rebuild atheist` (needs sudo).
-4. Run `bash scripts/checkProduction.sh https://giglist.dfg.rocks`.
+3. Run `ops rebuild <edge-host>`. It applies everything committed in `roamancer` and in
+   `homelab-site`, not only this route, so check both for other commits first. It asks for the
+   sudo password.
+4. Run `bun run check:production <public-url>`.
 
 A rebuild before the release has the other cost: no route serves the pages until the release is
 live.
 
-Nothing else serves the host's pages after this step. The release folders under
-`/srv/www/giglist.dfg.rocks/` are no longer used and may be pruned.
+Nothing else serves the host's pages after this step. The static release folders for the host
+under `/srv/www/` are no longer used and may be pruned.
 
 ## Database migrations
 
@@ -99,11 +113,11 @@ For Cloudflare, set `EMAIL_FROM` and `CLOUDFLARE_EMAIL_API_TOKEN`. Enable the se
 for Email Sending and give the token `Email Sending: Edit`
 ([Cloudflare's SMTP setup](https://developers.cloudflare.com/email-service/get-started/send-emails/)).
 
-`VITE_ROOT_URL` is the public origin in email links. The cartridge sets it to
-`https://giglist.dfg.rocks`. Roamancer's staged copy rewrites that entry: a root URL that names
-the live host becomes a route to the staged job (`giglist-api-staged`), and Compose resolves it to
-the staged tailnet URL. So a staged copy's links name the staged URL, and the live copy's links name
-the public host. The browser calls the API on its own origin.
+`VITE_ROOT_URL` is the public origin in email links. Roamancer's staged copy rewrites that
+entry: a root URL that names the live host becomes a route to the staged job
+(`giglist-api-staged`), and Compose resolves it to the staged tailnet URL. So a staged copy's
+links name the staged URL, and the live copy's links name the public host. The browser calls the
+API on its own origin.
 
 `worker/worker.ts` provides the `Mailer` layer once. A provider failure rejects the job, so
 Graphile Worker retries it. Run the worker's tests with `bun run test:unit`.
@@ -131,14 +145,14 @@ endpoints that send email refuse requests, and login keeps working.
 
 ## Backups
 
-The cluster backs up every database: `restic-backups-postgres` on cynic writes a nightly
-`pg_dumpall` to R2. `server-ansible/nixos/backup-operations.md` explains how to restore
+The cluster backs up every database: `restic-backups-postgres` on the database host writes a
+nightly `pg_dumpall` to R2. `nixos/backup-operations.md` in `roamancer` explains how to restore
 giglist from it.
 
 ## Check a release
 
 ```sh
-bun run check:production https://giglist.dfg.rocks
+bun run check:production <public-url>
 ```
 
 The check reads only. It probes the API as a signed-out visitor (`/api/auth/me`), the response

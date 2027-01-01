@@ -30,6 +30,8 @@ COPY src ./src
 COPY generated ./generated
 COPY worker ./worker
 COPY migrations ./migrations
+# `bun run seed` fills an empty database with made-up data (seeds/main.ts).
+COPY seeds ./seeds
 COPY .gmrc.cjs ./
 
 # The browser assets. The API process serves them from dist/ (src/server/pages.ts).

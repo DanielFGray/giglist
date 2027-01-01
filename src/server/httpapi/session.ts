@@ -8,6 +8,12 @@ import { CurrentSession, SessionMiddleware, type SessionData } from "../../api/s
 
 const noSession: SessionData = { sessionId: "", userId: null }
 
+/** Matches PostgreSQL `uuid` syntax (8-4-4-4-12 hex digits, case-insensitive). */
+const SESSION_TOKEN_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Whether a cookie value is a syntactically valid session UUID before querying Postgres. */
+export const isSessionToken = (token: string): boolean => SESSION_TOKEN_PATTERN.test(token)
+
 export const SessionMiddlewareLive = Layer.effect(
   SessionMiddleware,
   Effect.gen(function* () {
@@ -20,7 +26,7 @@ export const SessionMiddlewareLive = Layer.effect(
     return {
       session: (effect, { credential }) => {
         const token = Redacted.value(credential)
-        if (!token) {
+        if (!token || !isSessionToken(token)) {
           return Effect.provideService(effect, CurrentSession, noSession)
         }
 
@@ -58,7 +64,8 @@ export const SessionMiddlewareLive = Layer.effect(
                 onSome: (row): SessionData => ({ sessionId: row.uuid, userId: row.user_id }),
               }),
             ),
-            Effect.orElseSucceed(() => noSession),
+            // Let unexpected database errors propagate rather than masking outages as signed-out requests.
+            Effect.orDie,
             Effect.flatMap((session) => Effect.provideService(effect, CurrentSession, session)),
           )
       },

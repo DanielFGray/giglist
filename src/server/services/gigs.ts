@@ -67,22 +67,36 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
     })
 
     /**
-     * The venues to offer for `query`: the band's own first, then the map's
-     * finds, nearest the band's gig closest to today first. A find with the
-     * same name and address as one of the band's is the same place, so it
-     * shows once.
+     * Loads the band's point and matching past venues inside the caller's
+     * visitor transaction. Call `completeVenues` after the transaction closes
+     * so the external Photon lookup never holds a database connection.
      */
-    const suggestVenues = Effect.fn("Gigs.suggestVenues")(function* (bandId: string, query: string) {
+    const knownVenues = Effect.fn("Gigs.knownVenues")(function* (bandId: string, query: string) {
       yield* setlists.requireMember(bandId)
       const near = yield* bandPoint(bandId)
-      const [played, found] = yield* Effect.all([bandVenues(bandId, query), places.search(query, near)], {
-        concurrency: "unbounded",
-      })
+      const played = yield* bandVenues(bandId, query)
+      return { near, played }
+    })
+
+    /**
+     * Completes venue suggestions with map finds from Photon outside any
+     * database transaction: the band's own first, then the map's finds,
+     * nearest `known.near` first. A find with the same name and address as one
+     * of the band's is the same place, so it shows once.
+     */
+    const completeVenues = Effect.fn("Gigs.completeVenues")(function* (
+      query: string,
+      known: {
+        readonly near: typeof Location.Type | null
+        readonly played: ReadonlyArray<typeof BandVenueRow.Type>
+      },
+    ) {
+      const found = yield* places.search(query, known.near)
       const same = (v: { venue: string; address: string | null }) => `${v.venue.toLowerCase()}\n${v.address ?? ""}`
-      const known = new Set(played.map(same))
+      const seen = new Set(known.played.map(same))
       return [
-        ...played.map((v): typeof VenueSuggestion.Type => ({ ...v, source: "band" })),
-        ...found.filter((v) => !known.has(same(v))).map((v): typeof VenueSuggestion.Type => ({ ...v, source: "map" })),
+        ...known.played.map((v): typeof VenueSuggestion.Type => ({ ...v, source: "band" })),
+        ...found.filter((v) => !seen.has(same(v))).map((v): typeof VenueSuggestion.Type => ({ ...v, source: "map" })),
       ]
     })
 
@@ -254,7 +268,7 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
     /** The gig's event stream; see `Setlists.watch`. */
     const watch = Effect.fn("Gigs.watch")(function* (id: string, client: string) {
       yield* gigOr404(id)
-      return hub.watch(id, viewing(yield* setlists.me(), client))
+      return yield* hub.watch(id, viewing(yield* setlists.me(), client))
     })
 
     /** Records what one of the caller's connections to the gig is doing. */
@@ -269,7 +283,8 @@ export class Gigs extends Context.Service<Gigs>()("giglist/gigs", {
 
     return {
       list,
-      suggestVenues,
+      knownVenues,
+      completeVenues,
       create,
       get,
       update,

@@ -14,7 +14,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "unit",
-          include: ["src/**/*.test.ts", "worker/**/*.test.{ts,mjs}"],
+          include: ["src/**/*.test.ts", "worker/**/*.test.{ts,mjs}", "scripts/**/*.test.ts"],
           exclude: ["**/node_modules/**", "**/*.api.test.ts"],
         },
       },

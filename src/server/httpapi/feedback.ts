@@ -16,20 +16,20 @@ export interface AcceptedFeedback {
 
 /**
  * The OTLP log record of one accepted submission: the log body is the message,
- * and the feedback record's fields are log annotations, so every app that
- * logs feedback with these field names can share one OpenObserve stream
- * filtered by the `feedback` marker.
+ * and the feedback record's fields are log annotations. Every app that logs
+ * feedback shares one OpenObserve stream, filtered on `event: "feedback"`, so
+ * the field names match across apps and a missing optional field is "".
  */
 export const recordFeedback = (feedback: AcceptedFeedback) =>
   Effect.log(feedback.message).pipe(
     Effect.annotateLogs({
-      feedback: true,
+      event: "feedback",
       message: feedback.message,
       category: feedback.category,
-      ...(feedback.contact === undefined ? {} : { contact: feedback.contact }),
+      contact: feedback.contact ?? "",
       page_url: safeFeedbackPageUrl(feedback.page_url),
       app_version: feedback.app_version,
-      ...(feedback.userId === undefined ? {} : { user_id: feedback.userId }),
+      user_id: feedback.userId ?? "",
     }),
   )
 
